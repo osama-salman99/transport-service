@@ -163,6 +163,14 @@
       margin-top: 0.1rem;
     }
 
+    .dep-time-new {
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      margin-top: 0.05rem;
+    }
+
     .delay-tag {
       font-size: 0.65rem;
       color: var(--delay);
@@ -273,20 +281,20 @@
       }
       listEl.innerHTML = departures.map((d, i) => {
         const isDelayed = d.delayMinutes > 0;
-        const displayTime = isDelayed ? d.expectedTime : d.scheduledTime;
         const until = d.minutesUntil;
         const urgency = until <= 2 ? 'now' : until <= 8 ? 'soon' : '';
         const untilClass = urgency ? `dep-until ${urgency}` : 'dep-until';
         const untilNum  = until <= 0 ? 'Nu' : until;
         const untilUnit = until <= 0 ? '' : `<span class="dep-until-unit">min</span>`;
-        const delayTag  = isDelayed
-          ? `<span class="delay-tag">+${d.delayMinutes}'</span>`
-          : '';
+        const timeRow = isDelayed
+          ? `<div class="dep-time delayed">${escHtml(d.scheduledTime)} <span class="delay-tag">+${d.delayMinutes}'</span></div>
+             <div class="dep-time-new">${escHtml(d.expectedTime)}</div>`
+          : `<div class="dep-time">${escHtml(d.scheduledTime)}</div>`;
         return `
           <li class="departure${i === 0 ? ' next' : ''}">
             <span class="line-badge">${escHtml(d.lineNumber)}</span>
             <div class="dep-meta">
-              <div class="dep-time${isDelayed ? ' delayed' : ''}">${escHtml(displayTime)}${delayTag}</div>
+              ${timeRow}
               <div class="dep-dest">${escHtml(d.destination)}</div>
             </div>
             <div class="${untilClass}">${untilNum}${untilUnit}</div>
