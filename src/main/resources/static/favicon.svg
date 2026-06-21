@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Background -->
+  <rect width="32" height="32" rx="7" fill="#004899"/>
+  <!-- Bus body -->
+  <rect x="2" y="9" width="28" height="14" rx="2.5" fill="white"/>
+  <!-- Roof band -->
+  <rect x="2" y="9" width="28" height="3.5" rx="2.5" fill="#003070"/>
+  <rect x="2" y="11" width="28" height="1.5" fill="#003070"/>
+  <!-- Windows -->
+  <rect x="4"  y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
+  <rect x="11" y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
+  <rect x="18" y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
+  <!-- Door -->
+  <rect x="25" y="13.5" width="3" height="7" rx="0.8" fill="#c0d9f0"/>
+  <!-- Wheels -->
+  <circle cx="8"  cy="25" r="3"   fill="#001f52"/>
+  <circle cx="8"  cy="25" r="1.1" fill="#d0e3f5"/>
+  <circle cx="23" cy="25" r="3"   fill="#001f52"/>
+  <circle cx="23" cy="25" r="1.1" fill="#d0e3f5"/>
+</svg>
