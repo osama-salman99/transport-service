@@ -4,63 +4,70 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Heuvelstad Transit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:         #dbe8f5;
+      --bg:         #eef4fb;
       --surface:    #ffffff;
-      --surface-hi: #edf4fb;
-      --border:     #b8d0e8;
+      --surface-next: #f5f9fd;
+      --border:     #ccddef;
       --blue:       #004899;
-      --blue-dark:  #003370;
-      --blue-mid:   #1a6fd4;
-      --text:       #0e1e30;
+      --blue-dark:  #00306e;
+      --text:       #0b1d2e;
       --text-soft:  #4a6a85;
-      --text-muted: #7a9ab5;
-      --green:      #007a48;
-      --amber:      #c07000;
-      --red:        #c0000a;
-      --delay:      #c04010;
+      --text-muted: #93b3cc;
+      --green:      #059669;
+      --amber:      #d97706;
+      --red:        #dc2626;
+      --delay:      #ea580c;
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-family: 'Outfit', -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 2rem 1rem;
+      padding: 1.75rem 1rem 2.5rem;
     }
 
+    /* ── Header ── */
     header {
-      text-align: center;
-      margin-bottom: 2.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 860px;
+      margin-bottom: 1.75rem;
     }
 
     header h1 {
-      font-size: 1.25rem;
-      font-weight: 500;
+      font-size: 0.75rem;
+      font-weight: 700;
       color: var(--blue);
-      letter-spacing: 0.08em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
     }
 
     #clock {
-      font-size: 3rem;
+      font-size: 1.05rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
       color: var(--blue-dark);
-      margin-top: 0.25rem;
       font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
     }
 
+    /* ── Boards ── */
     .boards {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 1.5rem;
+      gap: 1.25rem;
       width: 100%;
       max-width: 860px;
     }
@@ -71,129 +78,152 @@
 
     .board {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 16px;
       overflow: hidden;
-      box-shadow: 0 2px 8px rgba(0, 72, 153, 0.08);
+      box-shadow:
+        0 1px 2px rgba(0,72,153,0.06),
+        0 4px 20px rgba(0,72,153,0.09);
     }
 
     .board-header {
       background: var(--blue);
-      padding: 1rem 1.25rem 0.75rem;
+      padding: 0.9rem 1.2rem;
     }
 
     .board-from {
-      font-size: 0.7rem;
+      font-size: 0.65rem;
       font-weight: 600;
-      color: rgba(255,255,255,0.6);
+      color: rgba(255,255,255,0.55);
       text-transform: uppercase;
-      letter-spacing: 0.1em;
-      margin-bottom: 0.2rem;
+      letter-spacing: 0.12em;
+      margin-bottom: 0.15rem;
     }
 
     .board-title {
-      font-size: 1rem;
-      font-weight: 600;
+      font-size: 0.95rem;
+      font-weight: 700;
       color: #fff;
+      letter-spacing: -0.01em;
     }
 
     .board-arrow {
-      color: rgba(255,255,255,0.7);
-      margin: 0 0.3rem;
+      color: rgba(255,255,255,0.5);
+      margin: 0 0.25rem;
+      font-weight: 400;
     }
 
-    .departures {
-      list-style: none;
-    }
+    /* ── Departure rows ── */
+    .departures { list-style: none; }
 
     .departure {
       display: grid;
-      grid-template-columns: 3rem 2.5rem 1fr auto;
+      /* badge | time+dest | minutes */
+      grid-template-columns: auto 1fr auto;
       align-items: center;
-      gap: 0.75rem;
-      padding: 0.85rem 1.25rem;
+      gap: 0.85rem;
+      padding: 0.9rem 1.2rem;
       border-bottom: 1px solid var(--border);
-      transition: background 0.15s;
     }
 
     .departure:last-child { border-bottom: none; }
 
-    .departure.next {
-      background: var(--surface-hi);
-    }
+    .departure.next { background: var(--surface-next); }
 
     .line-badge {
       background: var(--blue);
       color: #fff;
-      font-size: 0.75rem;
-      font-weight: 700;
-      border-radius: 6px;
-      padding: 0.2rem 0.4rem;
-      text-align: center;
-      letter-spacing: 0.02em;
+      font-size: 0.7rem;
+      font-weight: 800;
+      border-radius: 7px;
+      padding: 0.25rem 0.5rem;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
     }
+
+    /* middle column: stacked time + destination */
+    .dep-meta { min-width: 0; }
 
     .dep-time {
-      font-size: 1.1rem;
-      font-weight: 700;
+      font-size: 0.95rem;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
       color: var(--text);
+      line-height: 1.2;
     }
 
-    .dep-time.delayed {
-      color: var(--delay);
-    }
+    .dep-time.delayed { color: var(--delay); }
 
     .dep-dest {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 500;
       color: var(--text-soft);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      margin-top: 0.1rem;
     }
-
-    .dep-until {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--green);
-      white-space: nowrap;
-      text-align: right;
-    }
-
-    .dep-until.soon { color: var(--amber); }
-    .dep-until.now  { color: var(--red); }
 
     .delay-tag {
       font-size: 0.65rem;
       color: var(--delay);
-      display: block;
-      line-height: 1;
-      margin-top: 0.1rem;
+      margin-left: 0.3rem;
+      font-weight: 600;
     }
 
+    /* right column: big countdown — the hero */
+    .dep-until {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--green);
+      text-align: right;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .dep-until-unit {
+      display: block;
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.75;
+      margin-top: 0.15rem;
+      text-align: right;
+    }
+
+    .dep-until.soon,
+    .dep-until.soon .dep-until-unit { color: var(--amber); }
+
+    .dep-until.now,
+    .dep-until.now .dep-until-unit  { color: var(--red); }
+
+    /* ── Empty / status ── */
     .empty {
-      padding: 2rem 1.25rem;
+      padding: 2rem 1.2rem;
       text-align: center;
       color: var(--text-muted);
       font-size: 0.875rem;
     }
 
     #status {
-      margin-top: 1.5rem;
-      font-size: 0.75rem;
+      margin-top: 1.25rem;
+      font-size: 0.7rem;
+      font-weight: 500;
       color: var(--text-muted);
+      letter-spacing: 0.04em;
       text-align: center;
     }
 
     .spinner {
       display: inline-block;
-      width: 10px;
-      height: 10px;
+      width: 9px; height: 9px;
       border: 2px solid var(--border);
-      border-top-color: var(--blue-mid);
+      border-top-color: var(--blue);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
-      margin-right: 0.4rem;
+      margin-right: 0.35rem;
       vertical-align: middle;
     }
 
@@ -236,13 +266,6 @@
     setInterval(updateClock, 1000);
     updateClock();
 
-    // Departures
-    function minuteLabel(min) {
-      if (min <= 0) return 'Nu';
-      if (min === 1) return '1 min';
-      return min + ' min';
-    }
-
     function renderList(listEl, departures) {
       if (!departures || departures.length === 0) {
         listEl.innerHTML = '<li class="empty">Geen diensten gevonden</li>';
@@ -250,20 +273,23 @@
       }
       listEl.innerHTML = departures.map((d, i) => {
         const isDelayed = d.delayMinutes > 0;
-        const timeClass = isDelayed ? 'dep-time delayed' : 'dep-time';
         const displayTime = isDelayed ? d.expectedTime : d.scheduledTime;
         const until = d.minutesUntil;
-        const untilClass = until <= 2 ? 'dep-until now' : until <= 8 ? 'dep-until soon' : 'dep-until';
-        const untilText = minuteLabel(until);
-        const delayTag = isDelayed
-          ? `<span class="delay-tag">+${d.delayMinutes} min</span>`
+        const urgency = until <= 2 ? 'now' : until <= 8 ? 'soon' : '';
+        const untilClass = urgency ? `dep-until ${urgency}` : 'dep-until';
+        const untilNum  = until <= 0 ? 'Nu' : until;
+        const untilUnit = until <= 0 ? '' : `<span class="dep-until-unit">min</span>`;
+        const delayTag  = isDelayed
+          ? `<span class="delay-tag">+${d.delayMinutes}'</span>`
           : '';
         return `
           <li class="departure${i === 0 ? ' next' : ''}">
             <span class="line-badge">${escHtml(d.lineNumber)}</span>
-            <span class="${timeClass}">${escHtml(displayTime)}${delayTag}</span>
-            <span class="dep-dest">${escHtml(d.destination)}</span>
-            <span class="${untilClass}">${untilText}</span>
+            <div class="dep-meta">
+              <div class="dep-time${isDelayed ? ' delayed' : ''}">${escHtml(displayTime)}${delayTag}</div>
+              <div class="dep-dest">${escHtml(d.destination)}</div>
+            </div>
+            <div class="${untilClass}">${untilNum}${untilUnit}</div>
           </li>`;
       }).join('');
     }
