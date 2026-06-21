@@ -8,19 +8,20 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:          #05111f;
-      --surface:     #091e32;
-      --surface-hi:  #0d2948;
-      --border:      #153352;
-      --blue:        #004899;
-      --blue-mid:    #1a6fd4;
-      --text:        #c6dff5;
-      --text-soft:   #6ba4c8;
-      --text-muted:  #2e5270;
-      --green:       #00c07a;
-      --amber:       #f5a020;
-      --red:         #ff3535;
-      --delay:       #ff6030;
+      --bg:         #dbe8f5;
+      --surface:    #ffffff;
+      --surface-hi: #edf4fb;
+      --border:     #b8d0e8;
+      --blue:       #004899;
+      --blue-dark:  #003370;
+      --blue-mid:   #1a6fd4;
+      --text:       #0e1e30;
+      --text-soft:  #4a6a85;
+      --text-muted: #7a9ab5;
+      --green:      #007a48;
+      --amber:      #c07000;
+      --red:        #c0000a;
+      --delay:      #c04010;
     }
 
     body {
@@ -42,7 +43,7 @@
     header h1 {
       font-size: 1.25rem;
       font-weight: 500;
-      color: var(--text-soft);
+      color: var(--blue);
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
@@ -51,7 +52,7 @@
       font-size: 3rem;
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: #fff;
+      color: var(--blue-dark);
       margin-top: 0.25rem;
       font-variant-numeric: tabular-nums;
     }
@@ -73,18 +74,18 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0, 72, 153, 0.08);
     }
 
     .board-header {
+      background: var(--blue);
       padding: 1rem 1.25rem 0.75rem;
-      border-bottom: 1px solid var(--border);
-      border-top: 3px solid var(--blue);
     }
 
     .board-from {
       font-size: 0.7rem;
       font-weight: 600;
-      color: var(--text-muted);
+      color: rgba(255,255,255,0.6);
       text-transform: uppercase;
       letter-spacing: 0.1em;
       margin-bottom: 0.2rem;
@@ -93,11 +94,11 @@
     .board-title {
       font-size: 1rem;
       font-weight: 600;
-      color: var(--text);
+      color: #fff;
     }
 
     .board-arrow {
-      color: var(--blue-mid);
+      color: rgba(255,255,255,0.7);
       margin: 0 0.3rem;
     }
 
@@ -136,7 +137,7 @@
       font-size: 1.1rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      color: #fff;
+      color: var(--text);
     }
 
     .dep-time.delayed {
