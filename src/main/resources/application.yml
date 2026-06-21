@@ -8,8 +8,8 @@ management:
         include: health
 
 transport:
-  ovapi:
-    base-url: http://v0.ovapi.nl
-    stop-lange-gracht: "48799692"
-    stop-hof-van-heuvel: "43257997"
+  drgl:
+    base-url: https://drgl.nl
+    stop-lange-gracht: "NL:S:32315"
+    stop-hof-van-heuvel: "NL:S:48031"
     max-results: 5

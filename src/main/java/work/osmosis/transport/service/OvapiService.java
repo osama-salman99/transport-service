@@ -1,20 +1,24 @@
 package work.osmosis.transport.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 import work.osmosis.transport.model.Departure;
 import work.osmosis.transport.model.DeparturesResponse;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -23,20 +27,19 @@ public class OvapiService {
     private static final Logger log = LoggerFactory.getLogger(OvapiService.class);
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final Pattern JOURNEY_PATTERN = Pattern.compile("/journey/([^/]+)/");
+    private static final int FETCH_TIMEOUT_MS = 10_000;
 
-    private final RestTemplate restTemplate;
     private final String baseUrl;
     private final String stopLangeGracht;
     private final String stopHofVanHeuvel;
     private final int maxResults;
 
     public OvapiService(
-            RestTemplate restTemplate,
-            @Value("${transport.ovapi.base-url}") String baseUrl,
-            @Value("${transport.ovapi.stop-lange-gracht}") String stopLangeGracht,
-            @Value("${transport.ovapi.stop-hof-van-heuvel}") String stopHofVanHeuvel,
-            @Value("${transport.ovapi.max-results}") int maxResults) {
-        this.restTemplate = restTemplate;
+            @Value("${transport.drgl.base-url}") String baseUrl,
+            @Value("${transport.drgl.stop-lange-gracht}") String stopLangeGracht,
+            @Value("${transport.drgl.stop-hof-van-heuvel}") String stopHofVanHeuvel,
+            @Value("${transport.drgl.max-results}") int maxResults) {
         this.baseUrl = baseUrl;
         this.stopLangeGracht = stopLangeGracht;
         this.stopHofVanHeuvel = stopHofVanHeuvel;
@@ -46,24 +49,22 @@ public class OvapiService {
     public DeparturesResponse getDepartures() {
         ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
 
-        Map<String, JourneyPass> passesAtLG = fetchPasses(stopLangeGracht, now);
-        Map<String, JourneyPass> passesAtHvH = fetchPasses(stopHofVanHeuvel, now);
+        Map<String, JourneyAtStop> atLG = fetchDepartures(stopLangeGracht, now);
+        Map<String, JourneyAtStop> atHvH = fetchDepartures(stopHofVanHeuvel, now);
 
         List<Departure> fromLG = new ArrayList<>();
         List<Departure> fromHvH = new ArrayList<>();
 
-        for (String journeyId : passesAtLG.keySet()) {
-            if (!passesAtHvH.containsKey(journeyId)) continue;
+        for (String journeyId : atLG.keySet()) {
+            if (!atHvH.containsKey(journeyId)) continue;
 
-            JourneyPass atLG = passesAtLG.get(journeyId);
-            JourneyPass atHvH = passesAtHvH.get(journeyId);
+            JourneyAtStop atLGDep = atLG.get(journeyId);
+            JourneyAtStop atHvHDep = atHvH.get(journeyId);
 
-            if (atLG.expectedTime().isBefore(atHvH.expectedTime())) {
-                // Bus reaches Lange Gracht first → direction LG → HvH
-                fromLG.add(toDeparture(atLG, now));
+            if (atLGDep.expectedTime().isBefore(atHvHDep.expectedTime())) {
+                fromLG.add(toDeparture(atLGDep, now));
             } else {
-                // Bus reaches Hof van Heuvel first → direction HvH → LG
-                fromHvH.add(toDeparture(atHvH, now));
+                fromHvH.add(toDeparture(atHvHDep, now));
             }
         }
 
@@ -76,80 +77,97 @@ public class OvapiService {
         );
     }
 
-    private Map<String, JourneyPass> fetchPasses(String stopCode, ZonedDateTime now) {
-        String url = baseUrl + "/stopareacode/" + stopCode + "/departures";
-        Map<String, JourneyPass> result = new HashMap<>();
+    private Map<String, JourneyAtStop> fetchDepartures(String stopCode, ZonedDateTime now) {
+        String url = baseUrl + "/stop/" + stopCode + "/departurespanel";
+        Map<String, JourneyAtStop> result = new LinkedHashMap<>();
 
         try {
-            JsonNode root = restTemplate.getForObject(url, JsonNode.class);
-            if (root == null) return result;
+            Document doc = Jsoup.connect(url)
+                    .userAgent("transport.example.test/1.0")
+                    .timeout(FETCH_TIMEOUT_MS)
+                    .get();
 
-            JsonNode stopAreaNode = root.get(stopCode);
-            if (stopAreaNode == null || !stopAreaNode.isObject()) return result;
+            for (Element item : doc.select("a.list-group-item[href*='/journey/']")) {
+                String journeyId = extractJourneyId(item.attr("href"));
+                if (journeyId == null) continue;
 
-            stopAreaNode.fields().forEachRemaining(tpcEntry -> {
-                JsonNode tpcNode = tpcEntry.getValue();
-                JsonNode passes = tpcNode.get("Passes");
-                if (passes == null || !passes.isObject()) return;
+                String timeText = item.select(".ott-departure-time").text().trim();
+                String line = item.select(".ott-linecode").text().trim();
+                String dest = item.select(".ott-destination").text().trim();
 
-                passes.fields().forEachRemaining(passEntry -> {
-                    String journeyId = passEntry.getKey();
-                    JsonNode pass = passEntry.getValue();
+                if (timeText.isEmpty()) continue;
 
-                    LocalDateTime target = parseTime(pass.path("TargetDepartureTime").asText(null));
-                    LocalDateTime expected = parseTime(pass.path("ExpectedDepartureTime").asText(null));
-                    if (expected == null) expected = target;
-                    if (target == null) target = expected;
-                    if (expected == null) return;
+                int delayMinutes = parseDelay(timeText);
+                ZonedDateTime expectedTime = parseTime(timeText, now);
+                if (expectedTime == null || expectedTime.isBefore(now)) continue;
 
-                    ZonedDateTime expectedZdt = expected.atZone(AMSTERDAM);
-                    if (expectedZdt.isBefore(now)) return;
+                ZonedDateTime scheduledTime = expectedTime.minusMinutes(delayMinutes);
 
-                    String line = pass.path("LinePublicNumber").asText("?");
-                    String dest = pass.path("DestinationName50").asText("?");
-
-                    // keep the earliest pass per journey (in case the stop area has multiple TPCs)
-                    result.merge(journeyId,
-                            new JourneyPass(journeyId, target.atZone(AMSTERDAM), expectedZdt, line, dest),
-                            (existing, incoming) -> incoming.expectedTime().isBefore(existing.expectedTime()) ? incoming : existing);
-                });
-            });
+                result.putIfAbsent(journeyId,
+                        new JourneyAtStop(journeyId, scheduledTime, expectedTime, line, dest));
+            }
         } catch (Exception e) {
-            log.error("Failed to fetch OVapi departures for stop {}: {}", stopCode, e.getMessage());
+            log.error("Failed to fetch departures for stop {}: {}", stopCode, e.getMessage());
         }
 
         return result;
     }
 
-    private Departure toDeparture(JourneyPass pass, ZonedDateTime now) {
-        int delay = (int) java.time.Duration.between(pass.targetTime(), pass.expectedTime()).toMinutes();
-        int minutesUntil = (int) java.time.Duration.between(now, pass.expectedTime()).toMinutes();
-        return new Departure(
-                pass.targetTime().format(TIME_FMT),
-                pass.expectedTime().format(TIME_FMT),
-                delay,
-                pass.lineNumber(),
-                pass.destination(),
-                minutesUntil
-        );
+    private String extractJourneyId(String href) {
+        Matcher m = JOURNEY_PATTERN.matcher(href);
+        return m.find() ? m.group(1) : null;
     }
 
-    private LocalDateTime parseTime(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+    private ZonedDateTime parseTime(String text, ZonedDateTime now) {
+        // text: "10:56 +27"  or  "11:25"  or  "11:25 "
+        String timePart = text.split("\\s+")[0];
         try {
-            // OVapi returns times like "2024-01-15T14:30:00"
-            return LocalDateTime.parse(raw.length() > 19 ? raw.substring(0, 19) : raw);
+            LocalTime localTime = LocalTime.parse(timePart, TIME_FMT);
+            LocalDate today = now.toLocalDate();
+            ZonedDateTime dt = ZonedDateTime.of(today, localTime, AMSTERDAM);
+            // Roll over to next day if the time appears to be past by more than 12h
+            if (dt.plusHours(12).isBefore(now)) {
+                dt = dt.plusDays(1);
+            }
+            return dt;
         } catch (DateTimeParseException e) {
-            log.warn("Could not parse OVapi time: {}", raw);
+            log.warn("Could not parse departure time: {}", text);
             return null;
         }
     }
 
-    private record JourneyPass(
+    private int parseDelay(String text) {
+        // "+27" after the time means 27 minutes late
+        String[] parts = text.trim().split("\\s+");
+        if (parts.length >= 2 && parts[1].startsWith("+")) {
+            try {
+                return Integer.parseInt(parts[1].substring(1));
+            } catch (NumberFormatException ignored) {}
+        }
+        return 0;
+    }
+
+    private Departure toDeparture(JourneyAtStop j, ZonedDateTime now) {
+        int minutesUntil = (int) java.time.Duration.between(now, j.expectedTime()).toMinutes();
+        return new Departure(
+                j.scheduledTime().format(TIME_FMT),
+                j.expectedTime().format(TIME_FMT),
+                j.delayMinutes(),
+                j.lineNumber(),
+                j.destination(),
+                minutesUntil
+        );
+    }
+
+    private record JourneyAtStop(
             String journeyId,
-            ZonedDateTime targetTime,
+            ZonedDateTime scheduledTime,
             ZonedDateTime expectedTime,
             String lineNumber,
             String destination
-    ) {}
+    ) {
+        int delayMinutes() {
+            return (int) java.time.Duration.between(scheduledTime, expectedTime).toMinutes();
+        }
+    }
 }
