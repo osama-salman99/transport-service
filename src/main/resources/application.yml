@@ -1,0 +1,15 @@
+server:
+  port: 8140
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+transport:
+  ovapi:
+    base-url: http://v0.ovapi.nl
+    stop-lange-gracht: "48799692"
+    stop-hof-van-heuvel: "43257997"
+    max-results: 5

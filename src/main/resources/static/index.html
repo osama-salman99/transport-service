@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heuvelstad Transit</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e8eaf0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: #8b95a8;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    #clock {
+      font-size: 3rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+      margin-top: 0.25rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .boards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      width: 100%;
+      max-width: 860px;
+    }
+
+    @media (max-width: 600px) {
+      .boards { grid-template-columns: 1fr; }
+    }
+
+    .board {
+      background: #1a1d27;
+      border: 1px solid #2a2e3e;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .board-header {
+      padding: 1rem 1.25rem 0.75rem;
+      border-bottom: 1px solid #2a2e3e;
+    }
+
+    .board-from {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #5b6478;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 0.2rem;
+    }
+
+    .board-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #c8d0e0;
+    }
+
+    .board-arrow {
+      color: #3d7eff;
+      margin: 0 0.3rem;
+    }
+
+    .departures {
+      list-style: none;
+    }
+
+    .departure {
+      display: grid;
+      grid-template-columns: 3rem 2.5rem 1fr auto;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.85rem 1.25rem;
+      border-bottom: 1px solid #1f2233;
+      transition: background 0.15s;
+    }
+
+    .departure:last-child { border-bottom: none; }
+
+    .departure.next {
+      background: #1e2438;
+    }
+
+    .line-badge {
+      background: #2a3050;
+      color: #7c9cff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 6px;
+      padding: 0.2rem 0.4rem;
+      text-align: center;
+      letter-spacing: 0.02em;
+    }
+
+    .dep-time {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    .dep-time.delayed {
+      color: #ff7c5b;
+    }
+
+    .dep-dest {
+      font-size: 0.85rem;
+      color: #8b95a8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dep-until {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #4caf82;
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    .dep-until.soon { color: #ffb84d; }
+    .dep-until.now  { color: #ff5f5f; }
+
+    .delay-tag {
+      font-size: 0.65rem;
+      color: #ff7c5b;
+      display: block;
+      line-height: 1;
+      margin-top: 0.1rem;
+    }
+
+    .empty {
+      padding: 2rem 1.25rem;
+      text-align: center;
+      color: #4a5168;
+      font-size: 0.875rem;
+    }
+
+    #status {
+      margin-top: 1.5rem;
+      font-size: 0.75rem;
+      color: #3d4560;
+      text-align: center;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border: 2px solid #3d4560;
+      border-top-color: #7c9cff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 0.4rem;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Heuvelstad Transit</h1>
+    <div id="clock">--:--</div>
+  </header>
+
+  <div class="boards">
+    <div class="board" id="board-lg">
+      <div class="board-header">
+        <div class="board-from">Van</div>
+        <div class="board-title">Lange Gracht <span class="board-arrow">→</span> Hof van Heuvel</div>
+      </div>
+      <ul class="departures" id="list-lg"><li class="empty">Laden…</li></ul>
+    </div>
+
+    <div class="board" id="board-hvh">
+      <div class="board-header">
+        <div class="board-from">Van</div>
+        <div class="board-title">Hof van Heuvel <span class="board-arrow">→</span> Lange Gracht</div>
+      </div>
+      <ul class="departures" id="list-hvh"><li class="empty">Laden…</li></ul>
+    </div>
+  </div>
+
+  <div id="status"></div>
+
+  <script>
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent =
+        now.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Departures
+    function minuteLabel(min) {
+      if (min <= 0) return 'Nu';
+      if (min === 1) return '1 min';
+      return min + ' min';
+    }
+
+    function renderList(listEl, departures) {
+      if (!departures || departures.length === 0) {
+        listEl.innerHTML = '<li class="empty">Geen diensten gevonden</li>';
+        return;
+      }
+      listEl.innerHTML = departures.map((d, i) => {
+        const isDelayed = d.delayMinutes > 0;
+        const timeClass = isDelayed ? 'dep-time delayed' : 'dep-time';
+        const displayTime = isDelayed ? d.expectedTime : d.scheduledTime;
+        const until = d.minutesUntil;
+        const untilClass = until <= 2 ? 'dep-until now' : until <= 8 ? 'dep-until soon' : 'dep-until';
+        const untilText = minuteLabel(until);
+        const delayTag = isDelayed
+          ? `<span class="delay-tag">+${d.delayMinutes} min</span>`
+          : '';
+        return `
+          <li class="departure${i === 0 ? ' next' : ''}">
+            <span class="line-badge">${escHtml(d.lineNumber)}</span>
+            <span class="${timeClass}">${escHtml(displayTime)}${delayTag}</span>
+            <span class="dep-dest">${escHtml(d.destination)}</span>
+            <span class="${untilClass}">${untilText}</span>
+          </li>`;
+      }).join('');
+    }
+
+    function escHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function setStatus(text, loading) {
+      document.getElementById('status').innerHTML =
+        (loading ? '<span class="spinner"></span>' : '') + text;
+    }
+
+    async function load() {
+      setStatus('Vertrektijden ophalen…', true);
+      try {
+        const res = await fetch('/api/departures');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        renderList(document.getElementById('list-lg'), data.fromLangeGracht);
+        renderList(document.getElementById('list-hvh'), data.fromHofVanHeuvel);
+        const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setStatus('Bijgewerkt om ' + t, false);
+      } catch (e) {
+        setStatus('Fout bij ophalen: ' + e.message, false);
+        document.querySelectorAll('.departures').forEach(el => {
+          el.innerHTML = '<li class="empty">Kon geen gegevens laden</li>';
+        });
+      }
+    }
+
+    load();
+    // Refresh every 60 seconds
+    setInterval(load, 60_000);
+  </script>
+</body>
+</html>
