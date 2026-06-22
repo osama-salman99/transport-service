@@ -6,5 +6,7 @@ public record Departure(
         int delayMinutes,
         String lineNumber,
         String destination,
-        int minutesUntil
+        int minutesUntil,
+        String journeyId,
+        String journeyDate
 ) {}

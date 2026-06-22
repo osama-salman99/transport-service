@@ -27,7 +27,7 @@ public class OvapiService {
     private static final Logger log = LoggerFactory.getLogger(OvapiService.class);
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
-    private static final Pattern JOURNEY_PATTERN = Pattern.compile("/journey/([^/]+)/");
+    private static final Pattern JOURNEY_PATTERN = Pattern.compile("/journey/([^/]+)/([0-9]{8})/");
     private static final int FETCH_TIMEOUT_MS = 10_000;
 
     private final String baseUrl;
@@ -88,8 +88,8 @@ public class OvapiService {
                     .get();
 
             for (Element item : doc.select("a.list-group-item[href*='/journey/']")) {
-                String journeyId = extractJourneyId(item.attr("href"));
-                if (journeyId == null) continue;
+                JourneyRef ref = extractJourneyRef(item.attr("href"));
+                if (ref == null) continue;
 
                 String timeText = item.select(".ott-departure-time").text().trim();
                 String line = item.select(".ott-linecode").text().trim();
@@ -103,8 +103,8 @@ public class OvapiService {
 
                 ZonedDateTime scheduledTime = expectedTime.minusMinutes(delayMinutes);
 
-                result.putIfAbsent(journeyId,
-                        new JourneyAtStop(journeyId, scheduledTime, expectedTime, line, dest));
+                result.putIfAbsent(ref.id(),
+                        new JourneyAtStop(ref.id(), ref.date(), scheduledTime, expectedTime, line, dest));
             }
         } catch (Exception e) {
             log.error("Failed to fetch departures for stop {}: {}", stopCode, e.getMessage());
@@ -113,9 +113,11 @@ public class OvapiService {
         return result;
     }
 
-    private String extractJourneyId(String href) {
+    private record JourneyRef(String id, String date) {}
+
+    private JourneyRef extractJourneyRef(String href) {
         Matcher m = JOURNEY_PATTERN.matcher(href);
-        return m.find() ? m.group(1) : null;
+        return m.find() ? new JourneyRef(m.group(1), m.group(2)) : null;
     }
 
     private ZonedDateTime parseTime(String text, ZonedDateTime now) {
@@ -155,12 +157,15 @@ public class OvapiService {
                 j.delayMinutes(),
                 j.lineNumber(),
                 j.destination(),
-                minutesUntil
+                minutesUntil,
+                j.journeyId(),
+                j.journeyDate()
         );
     }
 
     private record JourneyAtStop(
             String journeyId,
+            String journeyDate,
             ZonedDateTime scheduledTime,
             ZonedDateTime expectedTime,
             String lineNumber,

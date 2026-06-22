@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -47,7 +48,7 @@
       justify-content: space-between;
       width: 100%;
       max-width: 860px;
-      margin-bottom: 1.75rem;
+      margin-bottom: 1.25rem;
     }
 
     header h1 {
@@ -64,6 +65,39 @@
       color: var(--blue-dark);
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.02em;
+    }
+
+    /* ── Tab bar ── */
+    .tab-bar {
+      display: flex;
+      gap: 0.3rem;
+      width: 100%;
+      max-width: 860px;
+      margin-bottom: 1.25rem;
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 0.28rem;
+      box-shadow: 0 1px 2px rgba(0,72,153,0.06), 0 4px 20px rgba(0,72,153,0.09);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 0.55rem 1rem;
+      border: none;
+      border-radius: 9px;
+      font-family: 'Outfit', -apple-system, sans-serif;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-soft);
+      letter-spacing: 0.05em;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab.active {
+      background: var(--blue);
+      color: #fff;
     }
 
     /* ── Boards ── */
@@ -120,7 +154,6 @@
 
     .departure {
       display: grid;
-      /* badge | time+dest | minutes */
       grid-template-columns: auto 1fr auto;
       align-items: center;
       gap: 0.85rem;
@@ -143,7 +176,6 @@
       white-space: nowrap;
     }
 
-    /* middle column: stacked time + destination */
     .dep-meta { min-width: 0; }
 
     .dep-time {
@@ -181,7 +213,6 @@
       font-weight: 600;
     }
 
-    /* right column: big countdown — the hero */
     .dep-until {
       font-size: 1.75rem;
       font-weight: 800;
@@ -239,6 +270,44 @@
     }
 
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Map view ── */
+    #map-view {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 860px;
+    }
+
+    #map-container {
+      width: 100%;
+      height: 520px;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0,72,153,0.06), 0 4px 20px rgba(0,72,153,0.09);
+    }
+
+    @media (max-width: 600px) {
+      #map-container { height: 420px; }
+    }
+
+    #map-status {
+      margin-top: 0.85rem;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    /* Leaflet popup font override */
+    .leaflet-popup-content {
+      font-family: 'Outfit', -apple-system, sans-serif;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -247,7 +316,12 @@
     <div id="clock">--:--</div>
   </header>
 
-  <div class="boards">
+  <nav class="tab-bar">
+    <button class="tab active" id="tab-departures" onclick="showTab('departures')">Vertrekken</button>
+    <button class="tab" id="tab-map" onclick="showTab('map')">Kaart</button>
+  </nav>
+
+  <div class="boards" id="boards-section">
     <div class="board" id="board-hvh">
       <div class="board-header">
         <div class="board-from">Van</div>
@@ -267,8 +341,14 @@
 
   <div id="status"></div>
 
+  <div id="map-view">
+    <div id="map-container"></div>
+    <div id="map-status"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Clock
+    // ── Clock ──────────────────────────────────────────────────────────────
     function updateClock() {
       const now = new Date();
       document.getElementById('clock').textContent =
@@ -277,6 +357,15 @@
     setInterval(updateClock, 1000);
     updateClock();
 
+    // ── Shared helpers ──────────────────────────────────────────────────────
+    function escHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // ── Departures tab ──────────────────────────────────────────────────────
     function renderList(listEl, departures) {
       if (!departures || departures.length === 0) {
         listEl.innerHTML = '<li class="empty">Geen diensten gevonden</li>';
@@ -305,17 +394,12 @@
       }).join('');
     }
 
-    function escHtml(s) {
-      return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    }
-
     function setStatus(text, loading) {
       document.getElementById('status').innerHTML =
         (loading ? '<span class="spinner"></span>' : '') + text;
     }
+
+    let lastApiData = null;
 
     async function load() {
       setStatus('Vertrektijden ophalen…', true);
@@ -323,6 +407,7 @@
         const res = await fetch('/api/departures');
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
+        lastApiData = data;
         renderList(document.getElementById('list-lg'), data.fromLangeGracht);
         renderList(document.getElementById('list-hvh'), data.fromHofVanHeuvel);
         const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -336,8 +421,169 @@
     }
 
     load();
-    // Refresh every 60 seconds
-    setInterval(load, 60_000);
+    setInterval(load, 15_000);
+
+    // ── Map tab ─────────────────────────────────────────────────────────────
+    let map = null;
+    let mapRefreshInterval = null;
+    const busMarkers = {};
+    const polylineLoaded = {};
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map-container', { zoomControl: true }).setView([10.15414, 20.38263], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19
+      }).addTo(map);
+    }
+
+    function createBusIcon(lineNumber, isDelayed) {
+      const bg = isDelayed ? '#ea580c' : '#004899';
+      return L.divIcon({
+        html: `<div style="background:${bg};color:#fff;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.28);font-family:'Outfit',sans-serif">${escHtml(lineNumber)}</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+        popupAnchor: [0, -20],
+        className: ''
+      });
+    }
+
+    function decodePolyline(encoded) {
+      let index = 0, lat = 0, lng = 0, result = [];
+      while (index < encoded.length) {
+        let b, shift = 0, val = 0;
+        do { b = encoded.charCodeAt(index++) - 63; val |= (b & 31) << shift; shift += 5; } while (b >= 32);
+        lat += (val & 1) ? ~(val >> 1) : (val >> 1);
+        shift = 0; val = 0;
+        do { b = encoded.charCodeAt(index++) - 63; val |= (b & 31) << shift; shift += 5; } while (b >= 32);
+        lng += (val & 1) ? ~(val >> 1) : (val >> 1);
+        result.push([lat / 1e5, lng / 1e5]);
+      }
+      return result;
+    }
+
+    async function ensurePolyline(journeyId, journeyDate) {
+      if (polylineLoaded[journeyId]) return;
+      polylineLoaded[journeyId] = true;
+      try {
+        const res = await fetch(`/api/journey/polyline?id=${encodeURIComponent(journeyId)}&date=${journeyDate}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.polyLines && data.polyLines.length > 0) {
+          const coords = decodePolyline(data.polyLines[0]);
+          if (coords.length > 1) {
+            L.polyline(coords, { color: '#004899', weight: 4, opacity: 0.4 }).addTo(map);
+          }
+        }
+      } catch (_) {}
+    }
+
+    function buildPopup(dep) {
+      const minuteText = dep.minutesUntil <= 0 ? 'Nu' : `${dep.minutesUntil} min`;
+      return `<b>Lijn ${escHtml(dep.lineNumber)}</b><br>` +
+             `<span style="color:#4a6a85">${escHtml(dep.destination)}</span><br>` +
+             `<span style="font-size:0.8rem;color:#0b1d2e">${minuteText}</span>`;
+    }
+
+    async function refreshMapPositions(departures) {
+      const currentIds = new Set(departures.map(d => d.journeyId).filter(Boolean));
+
+      // Remove markers for journeys no longer in the list
+      for (const id of Object.keys(busMarkers)) {
+        if (!currentIds.has(id)) {
+          map.removeLayer(busMarkers[id]);
+          delete busMarkers[id];
+        }
+      }
+
+      // Load polylines for all journeys (no-op if already loaded)
+      await Promise.all(
+        departures
+          .filter(d => d.journeyId && d.journeyDate)
+          .map(d => ensurePolyline(d.journeyId, d.journeyDate))
+      );
+
+      // Fetch all positions in parallel
+      const results = await Promise.all(
+        departures
+          .filter(d => d.journeyId && d.journeyDate)
+          .map(async d => {
+            try {
+              const res = await fetch(`/api/journey/position?id=${encodeURIComponent(d.journeyId)}&date=${d.journeyDate}`);
+              if (!res.ok) return null;
+              const data = await res.json();
+              return { dep: d, data };
+            } catch (_) { return null; }
+          })
+      );
+
+      let activeCount = 0;
+      for (const r of results) {
+        if (!r || !r.data.features || r.data.features.length === 0) continue;
+        const { dep, data } = r;
+        const [lon, lat] = data.features[0].geometry.coordinates;
+        const latlng = [lat, lon];
+        activeCount++;
+
+        if (busMarkers[dep.journeyId]) {
+          busMarkers[dep.journeyId].setLatLng(latlng);
+          busMarkers[dep.journeyId].setIcon(createBusIcon(dep.lineNumber, dep.delayMinutes > 0));
+          if (busMarkers[dep.journeyId].getPopup()) {
+            busMarkers[dep.journeyId].getPopup().setContent(buildPopup(dep));
+          }
+        } else {
+          busMarkers[dep.journeyId] = L.marker(latlng, { icon: createBusIcon(dep.lineNumber, dep.delayMinutes > 0) })
+            .bindPopup(buildPopup(dep))
+            .addTo(map);
+        }
+      }
+
+      const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setMapStatus(
+        activeCount === 0
+          ? 'Geen voertuigen gevonden · bijgewerkt om ' + t
+          : `${activeCount} voertuig${activeCount !== 1 ? 'en' : ''} live · bijgewerkt om ${t}`,
+        false
+      );
+    }
+
+    function setMapStatus(text, loading) {
+      document.getElementById('map-status').innerHTML =
+        (loading ? '<span class="spinner"></span>' : '') + text;
+    }
+
+    async function loadMap() {
+      if (!map) return;
+      setMapStatus('Locaties ophalen…', true);
+      try {
+        const res = await fetch('/api/departures');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const all = [...(data.fromLangeGracht || []), ...(data.fromHofVanHeuvel || [])];
+        await refreshMapPositions(all);
+      } catch (e) {
+        setMapStatus('Fout: ' + e.message, false);
+      }
+    }
+
+    // ── Tab switching ────────────────────────────────────────────────────────
+    function showTab(tab) {
+      const isMap = tab === 'map';
+      document.getElementById('boards-section').style.display = isMap ? 'none' : 'grid';
+      document.getElementById('status').style.display = isMap ? 'none' : '';
+      document.getElementById('map-view').style.display = isMap ? 'flex' : 'none';
+      document.getElementById('tab-departures').classList.toggle('active', !isMap);
+      document.getElementById('tab-map').classList.toggle('active', isMap);
+
+      if (isMap) {
+        initMap();
+        setTimeout(() => { map.invalidateSize(); loadMap(); }, 50);
+        mapRefreshInterval = setInterval(loadMap, 10_000);
+      } else {
+        if (mapRefreshInterval) { clearInterval(mapRefreshInterval); mapRefreshInterval = null; }
+      }
+    }
   </script>
 </body>
 </html>
