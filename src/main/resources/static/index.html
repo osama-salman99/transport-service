@@ -308,6 +308,21 @@
       line-height: 1.5;
       text-align: center;
     }
+
+    /* Permanent stop name label */
+    .stop-label {
+      background: rgba(255,255,255,0.93) !important;
+      border: 1.5px solid #004899 !important;
+      border-radius: 5px !important;
+      color: #004899 !important;
+      font-family: 'Outfit', -apple-system, sans-serif !important;
+      font-size: 10px !important;
+      font-weight: 700 !important;
+      padding: 2px 6px !important;
+      box-shadow: 0 1px 4px rgba(0,72,153,0.15) !important;
+      white-space: nowrap !important;
+    }
+    .stop-label::before { display: none !important; }
   </style>
 </head>
 <body>
@@ -458,10 +473,11 @@
       }).addTo(map);
       map.fitBounds([STOP_LG, STOP_HVH], { padding: [60, 60] });
 
-      // Stop markers
+      // Stop markers with permanent labels
       const stopStyle = { radius: 7, fillColor: '#fff', color: '#004899', weight: 2.5, fillOpacity: 1 };
-      L.circleMarker(STOP_LG,  stopStyle).bindTooltip('Lange Gracht').addTo(map);
-      L.circleMarker(STOP_HVH, stopStyle).bindTooltip('Hof van Heuvel').addTo(map);
+      const labelOpts = { permanent: true, direction: 'bottom', offset: [0, 4], className: 'stop-label' };
+      L.circleMarker(STOP_LG,  stopStyle).bindTooltip('Lange Gracht', labelOpts).addTo(map);
+      L.circleMarker(STOP_HVH, stopStyle).bindTooltip('Hof van Heuvel',  labelOpts).addTo(map);
     }
 
     function createBusIcon(lineNumber, isDelayed, bearing) {
