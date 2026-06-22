@@ -81,7 +81,7 @@ public class GtfsRtService {
     private void parseEntity(byte[] bytes, List<VehicleInfo> out) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
         String tripId = null;
-        float lat = Float.NaN, lon = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0;
 
         while (!in.isAtEnd()) {
             int tag = in.readTag();
@@ -90,7 +90,7 @@ public class GtfsRtService {
                 tripId = in.readString();
             } else if (field == 4 && wireOf(tag) == 2) { // vehicle position
                 float[] pos = readPosition(in.readByteArray());
-                if (pos != null) { lat = pos[0]; lon = pos[1]; }
+                if (pos != null) { lat = pos[0]; lon = pos[1]; bearing = pos[2]; }
             } else {
                 in.skipField(tag);
             }
@@ -99,38 +99,39 @@ public class GtfsRtService {
         if (tripId == null || Float.isNaN(lat)) return;
         String bareId = stripDatePrefix(tripId);
         if (TRACKED_PREFIXES.stream().noneMatch(bareId::startsWith)) return;
-        out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, 0f, 0f));
+        out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, bearing, 0f));
     }
 
     // OVapi puts Position at field 2 of VehiclePosition (standard GTFS-RT uses field 3)
     private float[] readPosition(byte[] bytes) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
-        float lat = Float.NaN, lon = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0;
         while (!in.isAtEnd()) {
             int tag = in.readTag();
             int field = fieldOf(tag);
             if (field == 2 && wireOf(tag) == 2) { // Position sub-message
-                float[] pair = readLatLon(in.readByteArray());
-                if (pair != null) { lat = pair[0]; lon = pair[1]; }
+                float[] trio = readLatLonBearing(in.readByteArray());
+                if (trio != null) { lat = trio[0]; lon = trio[1]; bearing = trio[2]; }
             } else {
                 in.skipField(tag);
             }
         }
-        return Float.isNaN(lat) ? null : new float[]{lat, lon};
+        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing};
     }
 
-    private float[] readLatLon(byte[] bytes) throws IOException {
+    private float[] readLatLonBearing(byte[] bytes) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
-        float lat = Float.NaN, lon = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0;
         while (!in.isAtEnd()) {
             int tag = in.readTag();
             switch (fieldOf(tag)) {
                 case 1 -> lat = in.readFloat();
                 case 2 -> lon = in.readFloat();
+                case 3 -> bearing = in.readFloat();
                 default -> in.skipField(tag);
             }
         }
-        return Float.isNaN(lat) ? null : new float[]{lat, lon};
+        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing};
     }
 
     private static int fieldOf(int tag) { return tag >>> 3; }

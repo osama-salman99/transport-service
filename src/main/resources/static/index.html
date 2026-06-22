@@ -441,9 +441,9 @@
     // ── Map tab ─────────────────────────────────────────────────────────────
     const LINE_COLORS = { '21': '#e63946', '22': '#004899' };
     const DEFAULT_COLOR = '#6b7280';
-    // Approximate stop coordinates (used for initial fitBounds and markers)
-    const STOP_LG  = [10.35654, 20.58498]; // Lange Gracht
-    const STOP_HVH = [10.88478, 20.59403]; // Hof van Heuvel
+    // Stop coordinates from OSM public_transport=stop_position nodes
+    const STOP_LG  = [10.50413, 20.99111]; // Lange Gracht
+    const STOP_HVH = [10.83376, 20.05853]; // Hof van Heuvel
 
     function lineColor(lineNumber) {
       return LINE_COLORS[lineNumber] || DEFAULT_COLOR;
@@ -462,7 +462,19 @@
     let mapRefreshInterval = null;
     const busMarkers = {};
     const polylineLoaded = {};
+    const polylineCoords = {}; // tripId → [[lat,lon], ...] decoded route shape
     const prevPositions = {}; // tripId → { lat, lon, bearing }
+
+    // Returns bearing of the nearest route segment to the given position
+    function nearestSegmentBearing(coords, lat, lon) {
+      let minDist = Infinity, best = null;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const dx = lat - coords[i][0], dy = lon - coords[i][1];
+        const d = dx * dx + dy * dy;
+        if (d < minDist) { minDist = d; best = i; }
+      }
+      return best !== null ? calcBearing(coords[best][0], coords[best][1], coords[best + 1][0], coords[best + 1][1]) : null;
+    }
 
     function initMap() {
       if (map) return;
@@ -537,6 +549,7 @@
         if (data.polyLines && data.polyLines.length > 0) {
           const coords = decodePolyline(data.polyLines[0]);
           if (coords.length > 1) {
+            polylineCoords[tripId] = coords;
             L.polyline(coords, { color: lineColor(lineNumber), weight: 4, opacity: 0.45 }).addTo(map);
           }
         }
@@ -594,12 +607,21 @@
           const isDelayed = dep ? dep.delayMinutes > 0 : false;
           const popup = buildPopup(v, dep);
 
-          // Compute bearing from previous position
+          // Bearing priority: GTFS-RT feed → position diffs → route shape
           const prev = prevPositions[v.tripId];
-          let bearing = prev?.bearing ?? null;
-          if (prev) {
-            const d = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
-            if (d > MIN_MOVE) bearing = calcBearing(prev.lat, prev.lon, v.latitude, v.longitude);
+          let bearing;
+          if (v.bearing != null && v.bearing !== 0) {
+            bearing = v.bearing;
+          } else {
+            bearing = prev?.bearing ?? null;
+            if (prev) {
+              const d = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
+              if (d > MIN_MOVE) bearing = calcBearing(prev.lat, prev.lon, v.latitude, v.longitude);
+            }
+            // Fall back to route shape direction when no movement data yet
+            if (bearing === null && polylineCoords[v.tripId]) {
+              bearing = nearestSegmentBearing(polylineCoords[v.tripId], v.latitude, v.longitude);
+            }
           }
           prevPositions[v.tripId] = { lat: v.latitude, lon: v.longitude, bearing };
 
