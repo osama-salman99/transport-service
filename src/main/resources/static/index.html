@@ -424,6 +424,13 @@
     setInterval(load, 15_000);
 
     // ── Map tab ─────────────────────────────────────────────────────────────
+    const LINE_COLORS = { '21': '#e63946', '22': '#004899' };
+    const DEFAULT_COLOR = '#6b7280';
+
+    function lineColor(lineNumber) {
+      return LINE_COLORS[lineNumber] || DEFAULT_COLOR;
+    }
+
     let map = null;
     let mapRefreshInterval = null;
     const busMarkers = {};
@@ -439,7 +446,7 @@
     }
 
     function createBusIcon(lineNumber, isDelayed) {
-      const bg = isDelayed ? '#ea580c' : '#004899';
+      const bg = isDelayed ? '#ea580c' : lineColor(lineNumber);
       return L.divIcon({
         html: `<div style="background:${bg};color:#fff;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.28);font-family:'Outfit',sans-serif">${escHtml(lineNumber)}</div>`,
         iconSize: [34, 34],
@@ -463,89 +470,38 @@
       return result;
     }
 
-    async function ensurePolyline(journeyId, journeyDate) {
-      if (polylineLoaded[journeyId]) return;
-      polylineLoaded[journeyId] = true;
+    function todayDate() {
+      const n = new Date();
+      return n.getFullYear().toString()
+        + String(n.getMonth() + 1).padStart(2, '0')
+        + String(n.getDate()).padStart(2, '0');
+    }
+
+    async function ensurePolyline(tripId, lineNumber) {
+      if (polylineLoaded[tripId]) return;
+      polylineLoaded[tripId] = true;
       try {
-        const res = await fetch(`/api/journey/polyline?id=${encodeURIComponent(journeyId)}&date=${journeyDate}`);
+        const res = await fetch(`/api/journey/polyline?id=${encodeURIComponent(tripId)}&date=${todayDate()}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.polyLines && data.polyLines.length > 0) {
           const coords = decodePolyline(data.polyLines[0]);
           if (coords.length > 1) {
-            L.polyline(coords, { color: '#004899', weight: 4, opacity: 0.4 }).addTo(map);
+            L.polyline(coords, { color: lineColor(lineNumber), weight: 4, opacity: 0.45 }).addTo(map);
           }
         }
       } catch (_) {}
     }
 
-    function buildPopup(dep) {
-      const minuteText = dep.minutesUntil <= 0 ? 'Nu' : `${dep.minutesUntil} min`;
-      return `<b>Lijn ${escHtml(dep.lineNumber)}</b><br>` +
-             `<span style="color:#4a6a85">${escHtml(dep.destination)}</span><br>` +
-             `<span style="font-size:0.8rem;color:#0b1d2e">${minuteText}</span>`;
-    }
-
-    async function refreshMapPositions(departures) {
-      const currentIds = new Set(departures.map(d => d.journeyId).filter(Boolean));
-
-      // Remove markers for journeys no longer in the list
-      for (const id of Object.keys(busMarkers)) {
-        if (!currentIds.has(id)) {
-          map.removeLayer(busMarkers[id]);
-          delete busMarkers[id];
-        }
+    function buildPopup(vehicle, dep) {
+      const color = lineColor(vehicle.lineNumber);
+      let html = `<b style="color:${color}">Lijn ${escHtml(vehicle.lineNumber)}</b>`;
+      if (dep) {
+        const minuteText = dep.minutesUntil <= 0 ? 'Nu' : `${dep.minutesUntil} min`;
+        html += `<br><span style="color:#4a6a85">${escHtml(dep.destination)}</span>`
+              + `<br><span style="font-size:0.8rem">${minuteText}</span>`;
       }
-
-      // Load polylines for all journeys (no-op if already loaded)
-      await Promise.all(
-        departures
-          .filter(d => d.journeyId && d.journeyDate)
-          .map(d => ensurePolyline(d.journeyId, d.journeyDate))
-      );
-
-      // Fetch all positions in parallel
-      const results = await Promise.all(
-        departures
-          .filter(d => d.journeyId && d.journeyDate)
-          .map(async d => {
-            try {
-              const res = await fetch(`/api/journey/position?id=${encodeURIComponent(d.journeyId)}&date=${d.journeyDate}`);
-              if (!res.ok) return null;
-              const data = await res.json();
-              return { dep: d, data };
-            } catch (_) { return null; }
-          })
-      );
-
-      let activeCount = 0;
-      for (const r of results) {
-        if (!r || !r.data.features || r.data.features.length === 0) continue;
-        const { dep, data } = r;
-        const [lon, lat] = data.features[0].geometry.coordinates;
-        const latlng = [lat, lon];
-        activeCount++;
-
-        if (busMarkers[dep.journeyId]) {
-          busMarkers[dep.journeyId].setLatLng(latlng);
-          busMarkers[dep.journeyId].setIcon(createBusIcon(dep.lineNumber, dep.delayMinutes > 0));
-          if (busMarkers[dep.journeyId].getPopup()) {
-            busMarkers[dep.journeyId].getPopup().setContent(buildPopup(dep));
-          }
-        } else {
-          busMarkers[dep.journeyId] = L.marker(latlng, { icon: createBusIcon(dep.lineNumber, dep.delayMinutes > 0) })
-            .bindPopup(buildPopup(dep))
-            .addTo(map);
-        }
-      }
-
-      const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      setMapStatus(
-        activeCount === 0
-          ? 'Geen voertuigen gevonden · bijgewerkt om ' + t
-          : `${activeCount} voertuig${activeCount !== 1 ? 'en' : ''} live · bijgewerkt om ${t}`,
-        false
-      );
+      return html;
     }
 
     function setMapStatus(text, loading) {
@@ -557,11 +513,58 @@
       if (!map) return;
       setMapStatus('Locaties ophalen…', true);
       try {
-        const res = await fetch('/api/departures');
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        const all = [...(data.fromLangeGracht || []), ...(data.fromHofVanHeuvel || [])];
-        await refreshMapPositions(all);
+        const [vehiclesRes, depsRes] = await Promise.all([
+          fetch('/api/vehicles'),
+          fetch('/api/departures')
+        ]);
+        if (!vehiclesRes.ok) throw new Error('HTTP ' + vehiclesRes.status);
+        const vehicles = await vehiclesRes.json();
+        const deps = depsRes.ok ? await depsRes.json() : { fromLangeGracht: [], fromHofVanHeuvel: [] };
+
+        // Build departure lookup by tripId for popup minutes info
+        const depByTripId = {};
+        for (const d of [...(deps.fromLangeGracht || []), ...(deps.fromHofVanHeuvel || [])]) {
+          if (d.journeyId) depByTripId[d.journeyId] = d;
+        }
+
+        // Remove markers for vehicles no longer in feed
+        const liveIds = new Set(vehicles.map(v => v.tripId));
+        for (const id of Object.keys(busMarkers)) {
+          if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
+        }
+
+        // Load polylines in parallel (cached after first load)
+        await Promise.all(vehicles.map(v => ensurePolyline(v.tripId, v.lineNumber)));
+
+        // Place / update markers
+        for (const v of vehicles) {
+          const latlng = [v.latitude, v.longitude];
+          const dep = depByTripId[v.tripId] || null;
+          const isDelayed = dep ? dep.delayMinutes > 0 : false;
+          const popup = buildPopup(v, dep);
+
+          if (busMarkers[v.tripId]) {
+            busMarkers[v.tripId].setLatLng(latlng);
+            busMarkers[v.tripId].setIcon(createBusIcon(v.lineNumber, isDelayed));
+            busMarkers[v.tripId].getPopup()?.setContent(popup);
+          } else {
+            busMarkers[v.tripId] = L.marker(latlng, { icon: createBusIcon(v.lineNumber, isDelayed) })
+              .bindPopup(popup)
+              .addTo(map);
+          }
+        }
+
+        const count = vehicles.length;
+        const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const legend = Object.entries(LINE_COLORS)
+          .map(([ln, c]) => `<span style="color:${c};font-weight:700">■ ${ln}</span>`)
+          .join('  ');
+        setMapStatus(
+          count === 0
+            ? `Geen voertuigen live · ${t}`
+            : `${count} voertuig${count !== 1 ? 'en' : ''} live · ${t} · ${legend}`,
+          false
+        );
       } catch (e) {
         setMapStatus('Fout: ' + e.message, false);
       }
@@ -579,7 +582,7 @@
       if (isMap) {
         initMap();
         setTimeout(() => { map.invalidateSize(); loadMap(); }, 50);
-        mapRefreshInterval = setInterval(loadMap, 10_000);
+        mapRefreshInterval = setInterval(loadMap, 3_000);
       } else {
         if (mapRefreshInterval) { clearInterval(mapRefreshInterval); mapRefreshInterval = null; }
       }
