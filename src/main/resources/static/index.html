@@ -110,7 +110,29 @@
     }
 
     @media (max-width: 600px) {
-      .boards { grid-template-columns: 1fr; }
+      body { padding: 1rem 0.75rem 1.5rem; }
+
+      .tab-bar { margin-bottom: 0.85rem; }
+
+      /* Keep both boards side by side — stacking doubles the height */
+      .boards { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+
+      .board-header { padding: 0.6rem 0.8rem; }
+      .board-from   { display: none; }         /* hide "Van" label    */
+      .board-arrow-to { display: none; }       /* hide "→ Destination" */
+      .board-title  { font-size: 0.78rem; }
+
+      .departure    { padding: 0.55rem 0.8rem; gap: 0.45rem; }
+      .line-badge   { font-size: 0.62rem; padding: 0.18rem 0.38rem; border-radius: 5px; }
+      .dep-time     { font-size: 0.82rem; }
+      .dep-dest     { font-size: 0.67rem; }
+      .dep-time-new { font-size: 0.68rem; }
+      .delay-tag    { font-size: 0.58rem; }
+      .dep-until    { font-size: 1.3rem; }
+      .dep-until-unit { font-size: 0.52rem; }
+      .empty        { padding: 1.25rem 0.8rem; font-size: 0.78rem; }
+      #status       { margin-top: 0.75rem; }
+      #map-container { height: 420px; }
     }
 
     .board {
@@ -143,9 +165,9 @@
       letter-spacing: -0.01em;
     }
 
-    .board-arrow {
+    .board-arrow-to {
       color: rgba(255,255,255,0.5);
-      margin: 0 0.25rem;
+      margin-left: 0.25rem;
       font-weight: 400;
     }
 
@@ -288,9 +310,6 @@
       box-shadow: 0 1px 2px rgba(0,72,153,0.06), 0 4px 20px rgba(0,72,153,0.09);
     }
 
-    @media (max-width: 600px) {
-      #map-container { height: 420px; }
-    }
 
     #map-status {
       margin-top: 0.85rem;
@@ -340,7 +359,7 @@
     <div class="board" id="board-hvh">
       <div class="board-header">
         <div class="board-from">Van</div>
-        <div class="board-title">Hof van Heuvel <span class="board-arrow">→</span> Lange Gracht</div>
+        <div class="board-title">Hof van Heuvel<span class="board-arrow-to"> → Lange Gracht</span></div>
       </div>
       <ul class="departures" id="list-hvh"><li class="empty">Laden…</li></ul>
     </div>
@@ -348,7 +367,7 @@
     <div class="board" id="board-lg">
       <div class="board-header">
         <div class="board-from">Van</div>
-        <div class="board-title">Lange Gracht <span class="board-arrow">→</span> Hof van Heuvel</div>
+        <div class="board-title">Lange Gracht<span class="board-arrow-to"> → Hof van Heuvel</span></div>
       </div>
       <ul class="departures" id="list-lg"><li class="empty">Laden…</li></ul>
     </div>
