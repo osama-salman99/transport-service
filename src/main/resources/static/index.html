@@ -459,7 +459,9 @@
     }
 
     let map = null;
-    let mapRefreshInterval = null;
+    let mapVehicleInterval = null;
+    let mapDepsInterval = null;
+    let mapCachedDeps = { fromLangeGracht: [], fromHofVanHeuvel: [] };
     const busMarkers = {};
     const polylineLoaded = {};
     const polylineCoords = {}; // tripId → [[lat,lon], ...] decoded route shape
@@ -572,21 +574,23 @@
         (loading ? '<span class="spinner"></span>' : '') + text;
     }
 
-    async function loadMap() {
-      if (!map) return;
-      setMapStatus('Locaties ophalen…', true);
+    async function refreshMapDeps() {
       try {
-        const [vehiclesRes, depsRes] = await Promise.all([
-          fetch('/api/vehicles'),
-          fetch('/api/departures')
-        ]);
-        if (!vehiclesRes.ok) throw new Error('HTTP ' + vehiclesRes.status);
-        const vehicles = await vehiclesRes.json();
-        const deps = depsRes.ok ? await depsRes.json() : { fromLangeGracht: [], fromHofVanHeuvel: [] };
+        const res = await fetch('/api/departures');
+        if (res.ok) mapCachedDeps = await res.json();
+      } catch (_) {}
+    }
 
-        // Build departure lookup by tripId for popup minutes info
+    async function refreshVehicles() {
+      if (!map) return;
+      try {
+        const res = await fetch('/api/vehicles');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const vehicles = await res.json();
+
+        // Build departure lookup by tripId for popup content
         const depByTripId = {};
-        for (const d of [...(deps.fromLangeGracht || []), ...(deps.fromHofVanHeuvel || [])]) {
+        for (const d of [...(mapCachedDeps.fromLangeGracht || []), ...(mapCachedDeps.fromHofVanHeuvel || [])]) {
           if (d.journeyId) depByTripId[d.journeyId] = d;
         }
 
@@ -663,10 +667,16 @@
 
       if (isMap) {
         initMap();
-        setTimeout(() => { map.invalidateSize(); loadMap(); }, 50);
-        mapRefreshInterval = setInterval(loadMap, 3_000);
+        setTimeout(async () => {
+          map.invalidateSize();
+          await refreshMapDeps();
+          refreshVehicles();
+        }, 50);
+        mapVehicleInterval = setInterval(refreshVehicles, 1_000);
+        mapDepsInterval    = setInterval(refreshMapDeps,  15_000);
       } else {
-        if (mapRefreshInterval) { clearInterval(mapRefreshInterval); mapRefreshInterval = null; }
+        if (mapVehicleInterval) { clearInterval(mapVehicleInterval); mapVehicleInterval = null; }
+        if (mapDepsInterval)    { clearInterval(mapDepsInterval);    mapDepsInterval    = null; }
       }
     }
   </script>
