@@ -426,32 +426,66 @@
     // ── Map tab ─────────────────────────────────────────────────────────────
     const LINE_COLORS = { '21': '#e63946', '22': '#004899' };
     const DEFAULT_COLOR = '#6b7280';
+    // Approximate stop coordinates (used for initial fitBounds and markers)
+    const STOP_LG  = [10.35654, 20.58498]; // Lange Gracht
+    const STOP_HVH = [10.88478, 20.59403]; // Hof van Heuvel
 
     function lineColor(lineNumber) {
       return LINE_COLORS[lineNumber] || DEFAULT_COLOR;
+    }
+
+    // bearing: degrees clockwise from north, or null when unknown
+    function calcBearing(lat1, lon1, lat2, lon2) {
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+      const y = Math.sin(dLon) * Math.cos(φ2);
+      const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(dLon);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
     }
 
     let map = null;
     let mapRefreshInterval = null;
     const busMarkers = {};
     const polylineLoaded = {};
+    const prevPositions = {}; // tripId → { lat, lon, bearing }
 
     function initMap() {
       if (map) return;
-      map = L.map('map-container', { zoomControl: true }).setView([10.15414, 20.38263], 13);
+      map = L.map('map-container', { zoomControl: true });
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19
       }).addTo(map);
+      map.fitBounds([STOP_LG, STOP_HVH], { padding: [60, 60] });
+
+      // Stop markers
+      const stopStyle = { radius: 7, fillColor: '#fff', color: '#004899', weight: 2.5, fillOpacity: 1 };
+      L.circleMarker(STOP_LG,  stopStyle).bindTooltip('Lange Gracht').addTo(map);
+      L.circleMarker(STOP_HVH, stopStyle).bindTooltip('Hof van Heuvel').addTo(map);
     }
 
-    function createBusIcon(lineNumber, isDelayed) {
-      const bg = isDelayed ? '#ea580c' : lineColor(lineNumber);
+    function createBusIcon(lineNumber, isDelayed, bearing) {
+      const bg  = isDelayed ? '#ea580c' : lineColor(lineNumber);
+      const rot = bearing ?? 0;
+      // Arrow is always rendered; hidden via opacity when bearing unknown so icon footprint stays constant
       return L.divIcon({
-        html: `<div style="background:${bg};color:#fff;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.28);font-family:'Outfit',sans-serif">${escHtml(lineNumber)}</div>`,
+        html: `
+          <div style="position:relative;width:34px;height:34px;transform:rotate(${rot}deg)">
+            <div style="position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+              width:0;height:0;
+              border-left:5px solid transparent;border-right:5px solid transparent;
+              border-bottom:9px solid ${bg};
+              opacity:${bearing != null ? 1 : 0}"></div>
+            <div style="width:34px;height:34px;border-radius:50%;background:${bg};color:#fff;
+              display:flex;align-items:center;justify-content:center;
+              font-weight:800;font-size:11px;border:2.5px solid #fff;
+              box-shadow:0 2px 8px rgba(0,0,0,0.28);font-family:'Outfit',sans-serif">
+              <span style="display:inline-block;transform:rotate(-${rot}deg)">${escHtml(lineNumber)}</span>
+            </div>
+          </div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17],
-        popupAnchor: [0, -20],
+        popupAnchor: [0, -22],
         className: ''
       });
     }
@@ -537,18 +571,28 @@
         await Promise.all(vehicles.map(v => ensurePolyline(v.tripId, v.lineNumber)));
 
         // Place / update markers
+        const MIN_MOVE = 0.00015; // ~17 m — minimum displacement to update bearing
         for (const v of vehicles) {
           const latlng = [v.latitude, v.longitude];
           const dep = depByTripId[v.tripId] || null;
           const isDelayed = dep ? dep.delayMinutes > 0 : false;
           const popup = buildPopup(v, dep);
 
+          // Compute bearing from previous position
+          const prev = prevPositions[v.tripId];
+          let bearing = prev?.bearing ?? null;
+          if (prev) {
+            const d = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
+            if (d > MIN_MOVE) bearing = calcBearing(prev.lat, prev.lon, v.latitude, v.longitude);
+          }
+          prevPositions[v.tripId] = { lat: v.latitude, lon: v.longitude, bearing };
+
           if (busMarkers[v.tripId]) {
             busMarkers[v.tripId].setLatLng(latlng);
-            busMarkers[v.tripId].setIcon(createBusIcon(v.lineNumber, isDelayed));
+            busMarkers[v.tripId].setIcon(createBusIcon(v.lineNumber, isDelayed, bearing));
             busMarkers[v.tripId].getPopup()?.setContent(popup);
           } else {
-            busMarkers[v.tripId] = L.marker(latlng, { icon: createBusIcon(v.lineNumber, isDelayed) })
+            busMarkers[v.tripId] = L.marker(latlng, { icon: createBusIcon(v.lineNumber, isDelayed, bearing) })
               .bindPopup(popup)
               .addTo(map);
           }
