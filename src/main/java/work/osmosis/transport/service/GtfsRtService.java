@@ -145,7 +145,7 @@ public class GtfsRtService {
 
     // "OP:1021:1045" → "21"
     private String extractLineNumber(String bareId) {
-        String[] parts = bareId.splitOn(":");
+        String[] parts = bareId.split(":");
         if (parts.length < 2) return bareId;
         try { return String.valueOf(Integer.parseInt(parts[1].substring(1))); }
         catch (NumberFormatException e) { return parts[1]; }
