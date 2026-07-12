@@ -460,12 +460,26 @@
     // ── Map tab ─────────────────────────────────────────────────────────────
     const LINE_COLORS = { '21': '#e63946', '22': '#004899' };
     const DEFAULT_COLOR = '#6b7280';
+    const COLOR_FROM_STATION = '#004899'; // blue — heading away from Heuvelstad Station
+    const COLOR_TO_STATION   = '#dc2626'; // red  — heading toward Heuvelstad Station
     // Stop coordinates from OSM public_transport=stop_position nodes
     const STOP_LG  = [10.50413, 20.99111]; // Lange Gracht
     const STOP_HVH = [10.83376, 20.05853]; // Hof van Heuvel
 
     function lineColor(lineNumber) {
       return LINE_COLORS[lineNumber] || DEFAULT_COLOR;
+    }
+
+    // Both lines 21 and 22 terminate at Heuvelstad Station, just under slightly
+    // different destination labels ("Heuvelstad" / "Heuvelstad Station"); anything
+    // else (Heuvelbroek, Heuvelwijk) is the other terminus.
+    function isHeadingToStation(destination) {
+      return typeof destination === 'string' && destination.toLowerCase().startsWith('heuvelstad');
+    }
+
+    function directionColor(dep) {
+      if (!dep) return COLOR_FROM_STATION;
+      return isHeadingToStation(dep.destination) ? COLOR_TO_STATION : COLOR_FROM_STATION;
     }
 
     // bearing: degrees clockwise from north, or null when unknown
@@ -481,8 +495,10 @@
     let mapVehicleInterval = null;
     let mapDepsInterval = null;
     let mapCachedDeps = { fromLangeGracht: [], fromHofVanHeuvel: [] };
+    let selectedTripId = null;
     const busMarkers = {};
     const polylineLoaded = {};
+    const polylineLayers = {}; // tripId → L.polyline
     const polylineCoords = {}; // tripId → [[lat,lon], ...] decoded route shape
     const prevPositions = {}; // tripId → { lat, lon, bearing }
 
@@ -511,10 +527,38 @@
       const labelOpts = { permanent: true, direction: 'bottom', offset: [0, 4], className: 'stop-label' };
       L.circleMarker(STOP_LG,  stopStyle).bindTooltip('Lange Gracht', labelOpts).addTo(map);
       L.circleMarker(STOP_HVH, stopStyle).bindTooltip('Hof van Heuvel',  labelOpts).addTo(map);
+
+      // Clicking empty map space deselects, showing all routes again
+      map.on('click', () => selectTrip(null));
     }
 
-    function createBusIcon(lineNumber, isDelayed, bearing) {
-      const bg  = isDelayed ? '#ea580c' : lineColor(lineNumber);
+    // Selecting a trip isolates its route on the map; selecting the same
+    // trip again (or clicking empty map space) clears the selection.
+    function selectTrip(tripId) {
+      const toggled = (selectedTripId === tripId) ? null : tripId;
+      selectedTripId = toggled;
+      applyRouteVisibility();
+      if (toggled && busMarkers[toggled]) {
+        map.panTo(busMarkers[toggled].getLatLng());
+      }
+    }
+
+    function applyRouteVisibility() {
+      for (const [tripId, layer] of Object.entries(polylineLayers)) {
+        if (!selectedTripId) {
+          layer.setStyle({ opacity: 0.45 });
+        } else {
+          layer.setStyle({ opacity: tripId === selectedTripId ? 0.85 : 0 });
+        }
+      }
+    }
+
+    function busColor(dep) {
+      return dep?.delayMinutes > 0 ? '#ea580c' : directionColor(dep);
+    }
+
+    function createBusIcon(lineNumber, bearing, color) {
+      const bg  = color;
       const rot = bearing ?? 0;
       // Arrow is always rendered; hidden via opacity when bearing unknown so icon footprint stays constant
       return L.divIcon({
@@ -560,7 +604,7 @@
         + String(n.getDate()).padStart(2, '0');
     }
 
-    async function ensurePolyline(tripId, lineNumber) {
+    async function ensurePolyline(tripId, color) {
       if (polylineLoaded[tripId]) return;
       polylineLoaded[tripId] = true;
       try {
@@ -571,14 +615,14 @@
           const coords = decodePolyline(data.polyLines[0]);
           if (coords.length > 1) {
             polylineCoords[tripId] = coords;
-            L.polyline(coords, { color: lineColor(lineNumber), weight: 4, opacity: 0.45 }).addTo(map);
+            const opacity = selectedTripId && selectedTripId !== tripId ? 0 : 0.45;
+            polylineLayers[tripId] = L.polyline(coords, { color, weight: 4, opacity }).addTo(map);
           }
         }
       } catch (_) {}
     }
 
-    function buildPopup(vehicle, dep) {
-      const color = lineColor(vehicle.lineNumber);
+    function buildPopup(vehicle, dep, color) {
       let html = `<b style="color:${color}">Lijn ${escHtml(vehicle.lineNumber)}</b>`;
       if (dep) {
         const minuteText = dep.minutesUntil <= 0 ? 'Nu' : `${dep.minutesUntil} min`;
@@ -619,16 +663,20 @@
           if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
         }
 
-        // Load polylines in parallel (cached after first load)
-        await Promise.all(vehicles.map(v => ensurePolyline(v.tripId, v.lineNumber)));
+        // Load polylines in parallel (cached after first load), using the same color as the icon
+        await Promise.all(vehicles.map(v => ensurePolyline(v.tripId, busColor(depByTripId[v.tripId] || null))));
+        applyRouteVisibility();
 
         // Place / update markers
         const MIN_MOVE = 0.00015; // ~17 m — minimum displacement to update bearing
         for (const v of vehicles) {
           const latlng = [v.latitude, v.longitude];
           const dep = depByTripId[v.tripId] || null;
-          const isDelayed = dep ? dep.delayMinutes > 0 : false;
-          const popup = buildPopup(v, dep);
+          const color = busColor(dep);
+          const popup = buildPopup(v, dep, color);
+
+          // Keep polyline color in sync with icon (delay status can change each tick)
+          if (polylineLayers[v.tripId]) polylineLayers[v.tripId].setStyle({ color });
 
           // Bearing priority: GTFS-RT feed → position diffs → route shape
           const prev = prevPositions[v.tripId];
@@ -650,20 +698,21 @@
 
           if (busMarkers[v.tripId]) {
             busMarkers[v.tripId].setLatLng(latlng);
-            busMarkers[v.tripId].setIcon(createBusIcon(v.lineNumber, isDelayed, bearing));
+            busMarkers[v.tripId].setIcon(createBusIcon(v.lineNumber, bearing, color));
             busMarkers[v.tripId].getPopup()?.setContent(popup);
           } else {
-            busMarkers[v.tripId] = L.marker(latlng, { icon: createBusIcon(v.lineNumber, isDelayed, bearing) })
-              .bindPopup(popup)
-              .addTo(map);
+            const tripId = v.tripId;
+            busMarkers[tripId] = L.marker(latlng, { icon: createBusIcon(v.lineNumber, bearing, color) })
+              .bindPopup(popup, { autoPan: false })
+              .addTo(map)
+              .on('click', (e) => { L.DomEvent.stopPropagation(e); selectTrip(tripId); });
           }
         }
 
         const count = vehicles.length;
         const t = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const legend = Object.entries(LINE_COLORS)
-          .map(([ln, c]) => `<span style="color:${c};font-weight:700">■ ${ln}</span>`)
-          .join('  ');
+        const legend = `<span style="color:${COLOR_FROM_STATION};font-weight:700">■ van station</span>  `
+          + `<span style="color:${COLOR_TO_STATION};font-weight:700">■ naar station</span>`;
         setMapStatus(
           count === 0
             ? `Geen voertuigen live · ${t}`
