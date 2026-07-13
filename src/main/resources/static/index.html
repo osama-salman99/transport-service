@@ -327,7 +327,7 @@
 
     .dep-mid { min-width: 0; }
 
-    .dep-dest {
+    .dep-stop {
       display: flex;
       align-items: center;
       gap: 0.35rem;
@@ -338,7 +338,7 @@
       overflow: hidden;
     }
 
-    .dep-dest > span {
+    .dep-stop > span {
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -777,17 +777,18 @@
       const when = late
         ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)} +${d.delayMinutes}</span>`
         : esc(d.scheduledTime);
-      const multi = state.selected.length > 1;
 
+      // The stop you board at leads; the bus's own headsign is secondary — it only
+      // helps you identify the bus at the kerb, and it does not describe your trip.
       return `
         <button type="button" class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
           <span class="badge">${esc(d.lineNumber)}</span>
           <span class="dep-mid">
-            <span class="dep-dest">
-              ${live ? '<i class="live"></i>' : ''}<span>${esc(d.destination)}</span>
+            <span class="dep-stop">
+              ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
             </span>
-            <span class="dep-sub">${when}${multi ? ` · ${esc(d.stopName)}` : ''}</span>
+            <span class="dep-sub">${when} · ${esc(d.destination)}</span>
           </span>
           <span class="cnt ${urgency(m)}" data-base="${d.minutesUntil}">${countHtml(m)}</span>
         </button>`;
