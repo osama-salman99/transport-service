@@ -41,6 +41,14 @@ transport:
       name: "Weideweg"
       lat: 10.66898
       lon: 20.67901
+    # Not on the Station <-> Bergveld corridor: line 31 leaves it here and runs on
+    # to Voorbeeldstad. Reachable from Weideweg/Smidstraat/HMC/Bergveld on
+    # 31 only — there is no direct bus between here and Hof van Heuvel, and the
+    # board will correctly say so rather than offer one.
+    - code: "NL:S:31802"
+      name: "Het Kloostererf"
+      lat: 10.71854
+      lon: 20.44577
     - code: "NL:S:15171"
       name: "Smidstraat"
       lat: 10.79691
