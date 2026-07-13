@@ -5,16 +5,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import work.osmosis.transport.config.TransportProperties;
 import work.osmosis.transport.model.VehicleInfo;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Parses the OVapi GTFS-RT vehicle positions protobuf feed and returns
- * live positions for OP lines 21 and 22.
+ * Parses the OVapi GTFS-RT vehicle positions protobuf feed and returns live
+ * positions for the configured lines.
  *
  * GTFS-RT wire layout (simplified to the fields we need):
  *   FeedMessage  { repeated FeedEntity entity = 1 }
@@ -29,15 +31,19 @@ public class GtfsRtService {
     private static final Logger log = LoggerFactory.getLogger(GtfsRtService.class);
     private static final String FEED_URL = "https://gtfs.ovapi.nl/nl/vehiclePositions.pb";
     private static final long CACHE_TTL_MS = 3_000;
-    private static final Set<String> TRACKED_PREFIXES = Set.of("OP:1021:", "OP:1022:");
 
     private final RestTemplate restTemplate;
+    private final Set<String> trackedPrefixes;
 
     private volatile List<VehicleInfo> cachedVehicles = List.of();
     private volatile long cacheExpiry = 0;
 
-    public GtfsRtService(RestTemplate restTemplate) {
+    public GtfsRtService(RestTemplate restTemplate, TransportProperties props) {
         this.restTemplate = restTemplate;
+        // Trip ids encode the line as 1000 + line number: line 21 -> "OP:1021:".
+        this.trackedPrefixes = props.getTrackedLines().stream()
+                .map(line -> "OP:" + (1000 + line) + ":")
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public List<VehicleInfo> getOpVehicles() {
@@ -98,7 +104,7 @@ public class GtfsRtService {
 
         if (tripId == null || Float.isNaN(lat)) return;
         String bareId = stripDatePrefix(tripId);
-        if (TRACKED_PREFIXES.stream().noneMatch(bareId::startsWith)) return;
+        if (trackedPrefixes.stream().noneMatch(bareId::startsWith)) return;
         out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, bearing, 0f));
     }
 

@@ -10,6 +10,50 @@ management:
 transport:
   drgl:
     base-url: https://drgl.nl
-    stop-lange-gracht: "NL:S:32315"
-    stop-hof-van-heuvel: "NL:S:48031"
-    max-results: 5
+  # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
+  panel-cache-ms: 12000
+  max-results: 6
+  # Which vehicles to pull out of the GTFS-RT feed. Trip ids look like
+  # "OP:1021:1024" — the middle number is 1000 + the line number.
+  tracked-lines: [21, 23, 24, 22, 25, 31, 32, 33]
+  default-from: "NL:S:48031"   # Hof van Heuvel
+  default-to: "NL:S:32315"     # Lange Gracht
+  # The Heuvelstad Station <-> Bergveld corridor, ordered Station -> Bergveld.
+  # Coordinates from OpenStreetMap bus-stop nodes.
+  stops:
+    - code: "NL:S:11257"
+      name: "Heuvelstad Station"
+      lat: 10.14873
+      lon: 20.34380
+    - code: "NL:S:92132"
+      name: "Merelstraat"
+      lat: 10.20614
+      lon: 20.64434
+    - code: "NL:S:32315"
+      name: "Lange Gracht"
+      lat: 10.46363
+      lon: 20.89067
+    - code: "NL:S:39871"
+      name: "Kruidstraat"
+      lat: 10.05403
+      lon: 20.82202
+    - code: "NL:S:25246"
+      name: "Weideweg"
+      lat: 10.66898
+      lon: 20.67901
+    - code: "NL:S:15171"
+      name: "Smidstraat"
+      lat: 10.79691
+      lon: 20.24873
+    - code: "NL:S:44546"
+      name: "Heuvels Medisch Centrum"
+      lat: 10.43438
+      lon: 20.89195
+    - code: "NL:S:48031"
+      name: "Hof van Heuvel"
+      lat: 10.71818
+      lon: 20.56522
+    - code: "NL:S:52681"
+      name: "Bergveld Station"
+      lat: 10.11406
+      lon: 20.32408
