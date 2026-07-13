@@ -280,7 +280,10 @@
     .hero-when .late  { color: var(--delay); }
     .hero-when .strike { text-decoration: line-through; opacity: 0.55; font-weight: 500; }
 
+    /* Must be a block: ellipsis truncation does nothing on an inline span, and the
+       subtitle would run on underneath the countdown. */
     .hero-sub {
+      display: block;
       margin-top: 0.18rem;
       font-size: 0.76rem;
       font-weight: 500;
@@ -350,6 +353,7 @@
     .row-when .late { color: var(--delay); }
 
     .row-sub {
+      display: block;
       margin-top: 0.1rem;
       font-size: 0.7rem;
       font-weight: 500;
