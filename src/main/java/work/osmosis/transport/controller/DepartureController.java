@@ -4,7 +4,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import work.osmosis.transport.config.TransportProperties;
-import work.osmosis.transport.model.DeparturesResponse;
+import work.osmosis.transport.model.BoardResponse;
 import work.osmosis.transport.model.Stop;
 import work.osmosis.transport.service.OvapiService;
 
@@ -21,19 +21,26 @@ public class DepartureController {
         this.props = props;
     }
 
-    /** The selectable stops, ordered Heuvelstad Station -> Bergveld. */
+    /** Every stop we know about, ordered Heuvelstad Station -> Bergveld. */
     @GetMapping("/api/stops")
     public List<Stop> getStops() {
         return props.getStops();
     }
 
-    @GetMapping("/api/departures")
-    public DeparturesResponse getDepartures(
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        return ovapiService.getDepartures(
-                from != null ? from : props.getDefaultFrom(),
-                to != null ? to : props.getDefaultTo()
-        );
+    /**
+     * Departures from one or more stops, in a single direction.
+     *
+     * @param stops     comma-separated stop codes
+     * @param direction TO_STATION (towards Heuvelstad Station) or AWAY
+     */
+    @GetMapping("/api/board")
+    public BoardResponse getBoard(
+            @RequestParam String stops,
+            @RequestParam(defaultValue = OvapiService.TO_STATION) String direction) {
+        List<String> codes = List.of(stops.split(",")).stream()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        return ovapiService.getBoard(codes, direction);
     }
 }

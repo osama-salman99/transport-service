@@ -6,8 +6,7 @@
   <title>Heuvelstad Transit</title>
 
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#004899" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0b1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Transit">
@@ -22,395 +21,401 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:          #eef4fb;
-      --surface:     #ffffff;
-      --surface-alt: #f5f9fd;
-      --border:      #d8e6f4;
-      --border-soft: #e8f0f8;
-      --blue:        #004899;
-      --text:        #0b1d2e;
-      --text-soft:   #4a6a85;
-      --text-muted:  #8ba9c2;
-      --green:       #04795f;
-      --amber:       #b45309;
-      --red:         #dc2626;
-      --delay:       #ea580c;
-      --shadow:      0 1px 2px rgba(0,72,153,0.06), 0 6px 22px rgba(0,72,153,0.10);
-      --tap:         rgba(0,72,153,0.07);
+      /* Real liveries: Express runs red buses, the other OP lines are blue. */
+      --bus-blue:  #0d59a8;
+      --bus-red:   #e02620;
+
+      /* Direction colours are deliberately neither blue nor red, so they can never
+         be confused with a line's livery. */
+      --to:        #047857;
+      --to-deep:   #065f46;
+      --away:      #b45309;
+      --away-deep: #92400e;
+
+      --bg:        #f2f6fb;
+      --surface:   #ffffff;
+      --border:    #dae6f2;
+      --text:      #0b1d2e;
+      --text-soft: #4a6a85;
+      --text-mute: #8ba9c2;
+      --rail:      #c9dcec;
+      --shadow:    0 1px 2px rgba(13,45,80,0.06), 0 8px 28px rgba(13,45,80,0.10);
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg:          #0b1220;
-        --surface:     #151f30;
-        --surface-alt: #1b2841;
-        --border:      #26374f;
-        --border-soft: #1e2c42;
-        --blue:        #3d8bff;
-        --text:        #eaf2fb;
-        --text-soft:   #9fb6cf;
-        --text-muted:  #6b8299;
-        --green:       #34d399;
-        --amber:       #fbbf24;
-        --red:         #f87171;
-        --delay:       #fb923c;
-        --shadow:      0 1px 2px rgba(0,0,0,0.4), 0 6px 22px rgba(0,0,0,0.35);
-        --tap:         rgba(120,170,255,0.12);
+        --bus-blue:  #4b93e8;
+        --bus-red:   #ff5449;
+        --to:        #10b981;
+        --to-deep:   #047857;
+        --away:      #f59e0b;
+        --away-deep: #b45309;
+
+        --bg:        #0b1220;
+        --surface:   #151f30;
+        --border:    #26374f;
+        --text:      #eaf2fb;
+        --text-soft: #9fb6cf;
+        --text-mute: #6b8299;
+        --rail:      #2b3d56;
+        --shadow:    0 1px 2px rgba(0,0,0,0.4), 0 8px 28px rgba(0,0,0,0.35);
       }
     }
 
-    html { -webkit-text-size-adjust: 100%; }
+    html, body { height: 100%; }
 
     body {
       font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
-      min-height: 100dvh;
       -webkit-font-smoothing: antialiased;
       -webkit-tap-highlight-color: transparent;
-      padding:
-        calc(env(safe-area-inset-top) + 0.9rem)
-        calc(env(safe-area-inset-right) + 0.85rem)
-        calc(env(safe-area-inset-bottom) + 1rem)
-        calc(env(safe-area-inset-left) + 0.85rem);
+      overflow: hidden;
     }
 
-    .wrap { width: 100%; max-width: 720px; margin: 0 auto; }
-
-    /* ── Header ── */
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 0.8rem;
-      padding: 0 0.15rem;
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
     }
 
-    .brand {
+    .screen.on { display: flex; }
+
+    /* ── Top bar ── */
+    .bar {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.6rem;
+      padding: calc(env(safe-area-inset-top) + 0.7rem) 1rem 0.7rem;
+      flex: none;
+    }
+
+    .bar h1 {
       font-size: 0.95rem;
       font-weight: 800;
       letter-spacing: -0.01em;
-    }
-
-    .brand svg { width: 22px; height: 22px; border-radius: 6px; flex: none; }
-
-    .clock {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: 1.05rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .pulse {
-      width: 7px; height: 7px;
-      border-radius: 50%;
-      background: var(--green);
-      flex: none;
-      animation: breathe 2.2s ease-in-out infinite;
-    }
-
-    .pulse.bad { background: var(--red); animation: none; }
-
-    @keyframes breathe {
-      0%, 100% { opacity: 1;   transform: scale(1); }
-      50%      { opacity: 0.4; transform: scale(0.82); }
-    }
-
-    /* ── Tabs ── */
-    .tabs {
-      display: flex;
-      gap: 0.25rem;
-      background: var(--surface);
-      border-radius: 14px;
-      padding: 0.3rem;
-      margin-bottom: 0.7rem;
-      box-shadow: var(--shadow);
-    }
-
-    .tab {
       flex: 1;
-      min-height: 42px;
-      border: none;
-      border-radius: 11px;
-      font-family: inherit;
-      font-size: 0.86rem;
-      font-weight: 700;
-      cursor: pointer;
-      background: transparent;
-      color: var(--text-soft);
-      transition: background 0.18s, color 0.18s;
+      min-width: 0;
     }
 
-    .tab[aria-selected="true"] { background: var(--blue); color: #fff; }
-
-    @media (prefers-color-scheme: dark) {
-      .tab[aria-selected="true"] { color: #06101f; }
+    .bar .sub {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-mute);
+      margin-top: 0.1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    /* ── Route picker ── */
-    .route {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      grid-template-rows: auto auto;
-      align-items: center;
-      gap: 0.4rem 0.6rem;
+    .iconbtn {
+      flex: none;
+      width: 40px; height: 40px;
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border);
+      border-radius: 12px;
       background: var(--surface);
-      border-radius: 14px;
-      padding: 0.7rem 0.8rem;
-      margin-bottom: 0.7rem;
-      box-shadow: var(--shadow);
-    }
-
-    .route label {
-      font-size: 0.62rem;
-      font-weight: 800;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-
-    .route select {
-      width: 100%;
-      min-height: 38px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface-alt);
       color: var(--text);
-      font-family: inherit;
-      font-size: 0.92rem;
-      font-weight: 700;
-      padding: 0 2rem 0 0.6rem;
-      cursor: pointer;
-      appearance: none;
-      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238ba9c2' stroke-width='3' stroke-linecap='round'%3e%3cpath d='M6 9l6 6 6-6'/%3e%3c/svg%3e");
-      background-repeat: no-repeat;
-      background-position: right 0.55rem center;
-      background-size: 14px;
-    }
-
-    #swap {
-      grid-column: 3;
-      grid-row: 1 / span 2;
-      width: 42px;
-      height: 42px;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      background: var(--surface-alt);
-      color: var(--blue);
       font-size: 1.1rem;
       font-weight: 700;
       cursor: pointer;
+    }
+
+    .iconbtn:active { transform: scale(0.94); }
+    .iconbtn svg { width: 20px; height: 20px; }
+
+    .clock {
+      display: flex; align-items: center; gap: 0.4rem;
+      font-size: 0.95rem; font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+
+    .pulse {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--to);
+      animation: breathe 2.2s ease-in-out infinite;
+    }
+    .pulse.bad { background: var(--bus-red); animation: none; }
+
+    @keyframes breathe {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%     { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* ── 1. Schematic network ── */
+    #map-wrap { flex: 1; min-height: 0; padding: 0 0.5rem; }
+    #net { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+
+    .rail-blue { stroke: var(--bus-blue); }
+    .rail-red  { stroke: var(--bus-red); }
+    .rail { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+
+    .stn { cursor: pointer; }
+    /* The browser's default focus ring lands on the whole <g> and paints a stray box
+       across the diagram after every tap. Draw our own, and only for keyboard users. */
+    .stn:focus { outline: none; }
+    .stn:focus-visible .dot { stroke: var(--to); stroke-width: 5; }
+    .stn .hit { fill: transparent; }
+    .stn .dot {
+      fill: var(--surface);
+      stroke: var(--text-soft);
+      stroke-width: 3.5;
+      transition: r 0.15s, fill 0.15s, stroke 0.15s;
+    }
+    .stn .lbl {
+      font-size: 15px;
+      font-weight: 600;
+      fill: var(--text-soft);
+      transition: fill 0.15s, font-weight 0.15s;
+    }
+    .stn:active .dot { stroke: var(--text); }
+
+    .stn.sel .dot { fill: var(--to); stroke: var(--to-deep); stroke-width: 4; }
+    .stn.sel .lbl { fill: var(--text); font-weight: 800; }
+    .stn.sel .halo { fill: var(--to); opacity: 0.16; }
+    .halo { fill: transparent; opacity: 0; transition: opacity 0.15s; }
+
+    .hub .dot { stroke-width: 4.5; }
+    .hub .lbl { font-weight: 800; fill: var(--text); }
+
+    .legend-txt { font-size: 12px; font-weight: 700; fill: var(--text-mute); }
+
+    /* ── CTA ── */
+    .cta-wrap {
+      flex: none;
+      padding: 0.6rem 1rem calc(env(safe-area-inset-bottom) + 0.9rem);
+    }
+
+    .cta {
+      width: 100%;
+      min-height: 56px;
+      border: none;
+      border-radius: 16px;
+      background: var(--to);
+      color: #fff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .cta:active { transform: scale(0.985); }
+    .cta:disabled { opacity: 0.35; cursor: default; }
+
+    /* ── 2. Direction split ── */
+    #dir { flex-direction: column; }
+
+    .split {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 0;
+    }
+
+    .half {
+      border: none;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      transition: transform 0.25s;
+      gap: 1rem;
+      padding: 1.2rem 0.9rem calc(env(safe-area-inset-bottom) + 1.2rem);
+      font-family: inherit;
+      color: #fff;
+      cursor: pointer;
+      text-align: center;
+      transition: filter 0.15s;
     }
 
-    #swap:active { background: var(--tap); }
-    #swap.spin { transform: rotate(180deg); }
+    .half:active { filter: brightness(1.12); }
 
-    /* ── Board ── */
-    .board {
-      background: var(--surface);
-      border-radius: 16px;
-      overflow: hidden;
+    .half.to   { background: linear-gradient(160deg, var(--to) 0%, var(--to-deep) 100%); }
+    .half.away { background: linear-gradient(160deg, var(--away) 0%, var(--away-deep) 100%); }
+
+    .half svg { width: 54px; height: 54px; flex: none; }
+
+    /* Both titles are forced to two lines so the halves stay visually level. */
+    .half .big {
+      font-size: 1.22rem;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      min-height: 3.05rem;
+    }
+
+    .half .small {
+      font-size: 0.8rem;
+      font-weight: 600;
+      opacity: 0.85;
+      line-height: 1.4;
+    }
+
+    /* ── 3. Board ── */
+    #board-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 0.85rem calc(env(safe-area-inset-bottom) + 1rem);
+    }
+
+    .dirpill {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+      margin-bottom: 0.7rem;
+      padding: 0.6rem 0.85rem;
+      border: none;
+      border-radius: 14px;
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 800;
+      cursor: pointer;
       box-shadow: var(--shadow);
-      transition: opacity 0.25s;
     }
 
-    .board.stale { opacity: 0.45; }
+    .dirpill.to   { background: var(--to); }
+    .dirpill.away { background: var(--away); }
+    .dirpill .swapicon { margin-left: auto; font-size: 1rem; opacity: 0.85; }
+
+    .list { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .dep {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      min-height: 68px;
+      padding: 0.7rem 0.85rem;
+      border: none;
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      font-family: inherit;
+      text-align: left;
+      color: inherit;
+      cursor: default;
+      border-left: 5px solid var(--livery, var(--bus-blue));
+    }
+
+    .dep.tappable { cursor: pointer; }
+    .dep.tappable:active { transform: scale(0.99); }
 
     .badge {
       flex: none;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: var(--line, #52708a);
+      min-width: 48px;
+      height: 38px;
+      border-radius: 9px;
+      background: var(--livery, var(--bus-blue));
       color: #fff;
+      font-size: 1rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      border-radius: 8px;
     }
 
+    .dep-mid { min-width: 0; }
+
+    .dep-dest {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.98rem;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .dep-dest > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dep-sub {
+      display: block;
+      margin-top: 0.15rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dep-sub .late { color: var(--bus-red); font-weight: 700; }
+    .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
+
     .live {
-      width: 6px; height: 6px;
-      border-radius: 50%;
-      background: var(--green);
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--to);
       flex: none;
       animation: breathe 2.2s ease-in-out infinite;
     }
 
-    /* ── Hero ── */
-    .hero {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 0.7rem;
-      width: 100%;
-      padding: 0.85rem 0.9rem;
-      border: none;
-      background: transparent;
-      font-family: inherit;
-      text-align: left;
-      color: inherit;
-    }
-
-    .hero .badge { font-size: 1rem; min-width: 44px; height: 36px; }
-
-    .hero-mid { min-width: 0; }
-
-    .hero-when {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-      font-size: 1.05rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.2;
-      white-space: nowrap;
-    }
-
-    .hero-when .arrow { color: var(--text-muted); font-weight: 500; }
-    .hero-when .late  { color: var(--delay); }
-    .hero-when .strike { text-decoration: line-through; opacity: 0.55; font-weight: 500; }
-
-    /* Must be a block: ellipsis truncation does nothing on an inline span, and the
-       subtitle would run on underneath the countdown. */
-    .hero-sub {
-      display: block;
-      margin-top: 0.18rem;
-      font-size: 0.76rem;
-      font-weight: 500;
-      color: var(--text-soft);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .count {
+    .cnt {
       text-align: right;
       line-height: 1;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      color: var(--green);
+      min-width: 58px;
     }
 
-    .count .n { display: block; font-size: 2.3rem; font-weight: 800; letter-spacing: -0.045em; }
-    .count .u {
+    .cnt .n { display: block; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.04em; }
+    .cnt .u {
       display: block;
       margin-top: 0.15rem;
-      font-size: 0.6rem;
+      font-size: 0.58rem;
       font-weight: 700;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      opacity: 0.8;
+      opacity: 0.75;
     }
 
-    .count.soon { color: var(--amber); }
-    .count.now  { color: var(--red); }
-    .count.now .n { animation: breathe 1.4s ease-in-out infinite; }
-    .count.gone { color: var(--text-muted); }
-    .count.gone .n { font-size: 1.5rem; }
+    .cnt.soon { color: var(--away); }
+    .cnt.now  { color: var(--bus-red); }
+    .cnt.now .n { animation: breathe 1.4s ease-in-out infinite; }
+    .cnt.gone { color: var(--text-mute); }
+    .cnt.gone .n { font-size: 1.15rem; }
 
-    /* ── Rows ── */
-    .row {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 0.65rem;
-      width: 100%;
-      min-height: 48px;
-      padding: 0.5rem 0.9rem;
-      border: none;
-      border-top: 1px solid var(--border-soft);
-      background: transparent;
-      font-family: inherit;
-      text-align: left;
-      color: inherit;
-    }
-
-    .row .badge { font-size: 0.78rem; min-width: 34px; height: 26px; border-radius: 6px; }
-
-    .row-mid { min-width: 0; }
-
-    .row-when {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
+    .empty {
+      padding: 2.5rem 1rem;
+      text-align: center;
+      color: var(--text-mute);
       font-size: 0.9rem;
       font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .row-when .arrow { color: var(--text-muted); font-weight: 400; }
-    .row-when .late { color: var(--delay); }
-
-    .row-sub {
-      display: block;
-      margin-top: 0.1rem;
-      font-size: 0.7rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .row-count {
-      min-width: 46px;
-      text-align: right;
-      font-size: 1.05rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .row-count.soon { color: var(--amber); }
-    .row-count.now  { color: var(--red); }
-    .row-count.gone { color: var(--text-muted); font-weight: 600; }
-    .row-count .u { font-size: 0.68rem; font-weight: 700; opacity: 0.7; margin-left: 0.08rem; }
-
-    /* Only a trip with a live GPS fix can be shown on the map */
-    .hero.tappable, .row.tappable { cursor: pointer; }
-    .hero.tappable:active, .row.tappable:active { background: var(--tap); }
-    .hero:not(.tappable), .row:not(.tappable) { cursor: default; }
-
-    @media (max-height: 730px) {
-      .row:last-child { display: none; }
-    }
-
-    /* ── Empty / status ── */
-    .empty {
-      padding: 1.7rem 0.9rem;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      font-weight: 500;
-      line-height: 1.5;
+      line-height: 1.6;
     }
 
     .status {
-      margin-top: 0.7rem;
+      margin-top: 0.8rem;
       text-align: center;
       font-size: 0.72rem;
       font-weight: 600;
-      color: var(--text-muted);
+      color: var(--text-mute);
       min-height: 1rem;
     }
 
-    .status.warn { color: var(--delay); }
+    .status.warn { color: var(--away); }
+    .list.stale { opacity: 0.45; transition: opacity 0.25s; }
 
     .spinner {
       display: inline-block;
       width: 9px; height: 9px;
       border: 2px solid var(--border);
-      border-top-color: var(--blue);
+      border-top-color: var(--text-soft);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
       margin-right: 0.35rem;
@@ -419,53 +424,16 @@
 
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ── Map ── */
-    #view-map { display: none; }
-    #view-map.on { display: block; }
+    /* ── Live map ── */
+    #livemap { flex: 1; min-height: 0; }
+    #map-el { width: 100%; height: 100%; background: var(--surface); }
 
-    #map-container {
-      width: 100%;
-      height: 62vh;
-      height: 62dvh;
-      min-height: 340px;
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow: var(--shadow);
-      background: var(--surface);
-    }
-
-    .map-loading {
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .maploading {
+      display: flex; align-items: center; justify-content: center;
       height: 100%;
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      font-weight: 600;
+      color: var(--text-mute); font-size: 0.9rem; font-weight: 700;
     }
 
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 0.3rem 0.9rem;
-      margin-top: 0.6rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-
-    .legend i {
-      display: inline-block;
-      width: 9px; height: 9px;
-      border-radius: 50%;
-      margin-right: 0.3rem;
-      vertical-align: -1px;
-    }
-
-    /* OSM tiles are light-only; invert them for dark mode. Markers and route
-       lines live in other panes and are untouched. */
     @media (prefers-color-scheme: dark) {
       .leaflet-tile-pane {
         filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.75);
@@ -481,32 +449,29 @@
       }
       .leaflet-control-attribution {
         background: rgba(11,18,32,0.75) !important;
-        color: var(--text-muted) !important;
+        color: var(--text-mute) !important;
       }
-      .leaflet-control-attribution a { color: var(--blue) !important; }
     }
 
     .leaflet-popup-content {
-      font-family: 'Outfit', -apple-system, sans-serif;
+      font-family: 'Outfit', sans-serif;
       font-size: 0.85rem;
-      line-height: 1.5;
       text-align: center;
       margin: 0.7rem 0.9rem;
     }
 
-    .stop-label {
+    .stoplbl {
       background: var(--surface) !important;
-      border: 1.5px solid var(--blue) !important;
+      border: 1.5px solid var(--text-soft) !important;
       border-radius: 6px !important;
-      color: var(--blue) !important;
-      font-family: 'Outfit', -apple-system, sans-serif !important;
+      color: var(--text) !important;
+      font-family: 'Outfit', sans-serif !important;
       font-size: 10px !important;
       font-weight: 700 !important;
       padding: 2px 6px !important;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.18) !important;
       white-space: nowrap !important;
     }
-    .stop-label::before { display: none !important; }
+    .stoplbl::before { display: none !important; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -514,114 +479,281 @@
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <rect width="32" height="32" rx="7" fill="#004899"/>
-          <rect x="2" y="9" width="28" height="14" rx="2.5" fill="#fff"/>
-          <rect x="2" y="9" width="28" height="3.5" rx="2.5" fill="#003070"/>
-          <rect x="2" y="11" width="28" height="1.5" fill="#003070"/>
-          <rect x="4" y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
-          <rect x="11" y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
-          <rect x="18" y="13.5" width="5.5" height="4.5" rx="1" fill="#9dc4e8"/>
-          <rect x="25" y="13.5" width="3" height="7" rx="0.8" fill="#c0d9f0"/>
-          <circle cx="8" cy="25" r="3" fill="#001f52"/>
-          <circle cx="8" cy="25" r="1.1" fill="#d0e3f5"/>
-          <circle cx="23" cy="25" r="3" fill="#001f52"/>
-          <circle cx="23" cy="25" r="1.1" fill="#d0e3f5"/>
+
+  <!-- ── 1. Pick stops on the schematic network ───────────────────────────── -->
+  <section class="screen on" id="s-map">
+    <div class="bar">
+      <h1>Kies je haltes<span class="sub" id="pickcount">Tik op een halte</span></h1>
+      <div class="clock"><span class="pulse" id="pulse1"></span><span id="clock1">--:--</span></div>
+    </div>
+    <div id="map-wrap"><svg id="net" role="group" aria-label="Buslijnennetwerk"></svg></div>
+    <div class="cta-wrap">
+      <button class="cta" id="go-dir" disabled>Kies een halte</button>
+    </div>
+  </section>
+
+  <!-- ── 2. Which way are you going? ──────────────────────────────────────── -->
+  <section class="screen" id="s-dir">
+    <div class="bar">
+      <button class="iconbtn" id="back-map" aria-label="Terug">←</button>
+      <h1>Welke kant op?<span class="sub" id="dir-stops"></span></h1>
+    </div>
+    <div class="split">
+      <button class="half to" id="pick-to">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
         </svg>
-        Heuvelstad Transit
-      </div>
-      <div class="clock">
-        <span class="pulse" id="pulse"></span>
-        <span id="clock">--:--</span>
-      </div>
-    </header>
+        <span class="big">Naar Heuvelstad<br>Station</span>
+        <span class="small">Richting het centrum<br>en het treinstation</span>
+      </button>
+      <button class="half away" id="pick-away">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+        </svg>
+        <span class="big">Van Heuvelstad<br>Station af</span>
+        <span class="small">Richting Bergveld,<br>Heuvelbroek of Voorbeeldstad</span>
+      </button>
+    </div>
+  </section>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab" id="tab-departures" role="tab" aria-selected="true">Vertrekken</button>
-      <button class="tab" id="tab-map" role="tab" aria-selected="false">Kaart</button>
-    </nav>
-
-    <div class="route">
-      <label for="from">Van</label>
-      <select id="from" aria-label="Vertrekhalte"></select>
-      <button id="swap" type="button" title="Omdraaien" aria-label="Haltes omdraaien">⇅</button>
-      <label for="to">Naar</label>
-      <select id="to" aria-label="Bestemmingshalte"></select>
+  <!-- ── 3. Departures ────────────────────────────────────────────────────── -->
+  <section class="screen" id="s-board">
+    <div class="bar">
+      <button class="iconbtn" id="back-dir" aria-label="Terug">←</button>
+      <h1 id="board-title">Vertrektijden<span class="sub" id="board-stops"></span></h1>
+      <button class="iconbtn" id="toggle-map" aria-label="Live kaart" title="Live kaart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>
+        </svg>
+      </button>
+      <div class="clock"><span class="pulse" id="pulse3"></span><span id="clock3">--:--</span></div>
     </div>
 
-    <section id="view-departures" role="tabpanel">
-      <div class="board" id="board">
-        <div class="empty">Laden…</div>
-      </div>
+    <div id="board-scroll">
+      <button class="dirpill to" id="dirpill">
+        <span id="dirpill-txt">Naar Heuvelstad Station</span>
+        <span class="swapicon">⇄</span>
+      </button>
+      <div class="list" id="list"><div class="empty">Laden…</div></div>
       <p class="status" id="status"></p>
-    </section>
+    </div>
 
-    <section id="view-map" role="tabpanel">
-      <div id="map-container">
-        <div class="map-loading" id="map-loading">Kaart laden…</div>
-      </div>
-      <p class="status" id="map-status"></p>
-      <div class="legend">
-        <span><i style="background:#004899"></i>jouw bus</span>
-        <span><i style="background:#ea580c"></i>vertraagd</span>
-        <span><i style="background:#94a3b8"></i>andere lijn</span>
-      </div>
-    </section>
-  </div>
+    <div id="livemap" hidden><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+  </section>
 
   <script>
-    const LINE_COLORS = {
-      '21': '#cc2f3c', '22': '#004899', '31': '#0f766e', '23': '#6d28d9',
-      '24': '#b45309', '25': '#be185d', '32': '#0369a1', '33': '#4d7c0f',
+    // Real liveries, read off the line badges on the stop sign itself: Express runs red
+    // buses (31/32/33), the rest of the OP lines are blue.
+    const EXPRESS = new Set(['31', '32', '33']);
+    const liveryColor = (line) =>
+      EXPRESS.has(String(line)) ? 'var(--bus-red)' : 'var(--bus-blue)';
+    const liveryHex = (line) => {
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+      if (EXPRESS.has(String(line))) return dark ? '#ff5449' : '#e02620';
+      return dark ? '#4b93e8' : '#0d59a8';
     };
-    const DEFAULT_LINE_COLOR = '#52708a';
-    const COLOR_DELAYED = '#ea580c';
-    const COLOR_OTHER   = '#94a3b8';
 
-    const DEPS_POLL_MS     = 15_000;
-    const VEHICLES_FAST_MS = 1_000;
-    const STALE_AFTER_MS   = 50_000;
+    const POLL_MS       = 15_000;
+    const VEHICLES_MS   = 2_000;
+    const STALE_AFTER   = 50_000;
+    const GONE_BELOW    = -1; // the server keeps a bus for a minute past its time
+
+    const TO_STATION = 'TO_STATION';
+    const AWAY = 'AWAY';
+
+    // A schematic, not a map: the nine corridor stops form one chain, with Het
+    // Kloostererf hanging off Weideweg where the Express buses leave the line.
+    const NODES = {
+      'NL:S:11257': { x: 150, y: 645, hub: true },  // Heuvelstad Station
+      'NL:S:92132': { x: 150, y: 574 },             // Merelstraat
+      'NL:S:32315': { x: 150, y: 503 },             // Lange Gracht
+      'NL:S:39871': { x: 150, y: 431 },             // Kruidstraat
+      'NL:S:25246': { x: 150, y: 360 },             // Weideweg
+      'NL:S:31802': { x: 62,  y: 408, branch: true },// Het Kloostererf
+      'NL:S:15171': { x: 150, y: 289 },             // Smidstraat
+      'NL:S:44546': { x: 150, y: 218 },             // Heuvels Medisch Centrum
+      'NL:S:48031': { x: 150, y: 146 },             // Hof van Heuvel
+      'NL:S:52681': { x: 150, y: 75,  hub: true },  // Bergveld Station
+    };
+    const SPINE = [
+      'NL:S:11257','NL:S:92132','NL:S:32315','NL:S:39871','NL:S:25246',
+      'NL:S:15171','NL:S:44546','NL:S:48031','NL:S:52681',
+    ];
 
     const state = {
       stops: [],
-      from: null,
-      to: null,
+      selected: [],
+      direction: TO_STATION,
       deps: [],
       liveTrips: new Set(),
-      // Countdowns tick between polls off a monotonic clock, so they survive device
-      // clock skew and a phone that slept through a poll.
       fetchedPerf: 0,
       fetchedWall: 0,
       loaded: false,
-      tab: 'departures',
+      screen: 'map',
+      mapOpen: false,
     };
 
     const $ = (id) => document.getElementById(id);
-
     const esc = (s) => String(s ?? '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
     const hhmm = (d) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-    const lineColor = (n) => LINE_COLORS[n] || DEFAULT_LINE_COLOR;
+    const nameOf = (code) => state.stops.find((s) => s.code === code)?.name ?? '';
 
-    function updateClock() { $('clock').textContent = hhmm(new Date()); }
-    updateClock();
-    setInterval(updateClock, 10_000);
+    function tickClock() {
+      const t = hhmm(new Date());
+      $('clock1').textContent = t;
+      $('clock3').textContent = t;
+    }
+    tickClock();
+    setInterval(tickClock, 10_000);
 
-    // ── Countdown maths ──────────────────────────────────────────────────────
+    // ── Persistence ──────────────────────────────────────────────────────────
+    function save() {
+      try {
+        localStorage.setItem('trip', JSON.stringify({
+          selected: state.selected, direction: state.direction,
+        }));
+      } catch (_) { /* private mode */ }
+    }
+    function restore() {
+      try {
+        const t = JSON.parse(localStorage.getItem('trip') || 'null');
+        if (t?.selected?.length) {
+          state.selected = t.selected.filter((c) => NODES[c]);
+          state.direction = t.direction === AWAY ? AWAY : TO_STATION;
+        }
+      } catch (_) { /* ignore */ }
+    }
+
+    // ── Screens ──────────────────────────────────────────────────────────────
+    function show(screen) {
+      state.screen = screen;
+      for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
+        $(id).classList.toggle('on', key === screen);
+      }
+      if (screen !== 'board') setVehiclePolling(false);
+    }
+
+    // ── 1. Schematic network ─────────────────────────────────────────────────
+    function drawNetwork() {
+      const svg = $('net');
+      svg.setAttribute('viewBox', '0 0 440 700');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+      const p = (c) => `${NODES[c].x},${NODES[c].y}`;
+      const spine = SPINE.map(p).join(' ');
+      const men = NODES['NL:S:31802'];
+      const veld = NODES['NL:S:25246'];
+
+      let html = `
+        <polyline class="rail rail-blue" points="${spine}"/>
+        <polyline class="rail rail-red" points="${veld.x},${veld.y} ${men.x},${men.y}"/>
+        <g class="legend">
+          <line x1="16" y1="682" x2="44" y2="682" class="rail rail-blue" stroke-width="6"/>
+          <text x="52" y="687" class="legend-txt">21 · 22</text>
+          <line x1="122" y1="682" x2="150" y2="682" class="rail rail-red" stroke-width="6"/>
+          <text x="158" y="687" class="legend-txt">Express 31 · 32</text>
+        </g>`;
+
+      for (const s of state.stops) {
+        const n = NODES[s.code];
+        if (!n) continue;
+        const sel = state.selected.includes(s.code);
+        const lx = n.branch ? n.x : n.x + 26;
+        const ly = n.branch ? n.y + 30 : n.y + 5;
+        const anchor = n.branch ? 'middle' : 'start';
+        // A generous invisible hit area: the dot alone is far too small to tap.
+        const hx = n.branch ? n.x - 70 : n.x - 22;
+        const hw = n.branch ? 140 : 280;
+        const hy = n.branch ? n.y - 22 : n.y - 24;
+        const hh = n.branch ? 66 : 48;
+
+        html += `
+          <g class="stn ${sel ? 'sel' : ''} ${n.hub ? 'hub' : ''}" data-code="${esc(s.code)}"
+             role="button" tabindex="0" aria-pressed="${sel}" aria-label="${esc(s.name)}">
+            <rect class="hit" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="12"/>
+            <circle class="halo" cx="${n.x}" cy="${n.y}" r="20"/>
+            <circle class="dot" cx="${n.x}" cy="${n.y}" r="${n.hub ? 11 : 9}"/>
+            <text class="lbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(s.name)}</text>
+          </g>`;
+      }
+      svg.innerHTML = html;
+
+      svg.querySelectorAll('.stn').forEach((g) => {
+        const toggle = () => toggleStop(g.dataset.code);
+        g.addEventListener('click', toggle);
+        g.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+      });
+      refreshPick();
+    }
+
+    function toggleStop(code) {
+      const i = state.selected.indexOf(code);
+      if (i >= 0) state.selected.splice(i, 1);
+      else state.selected.push(code);
+
+      const g = $('net').querySelector(`.stn[data-code="${CSS.escape(code)}"]`);
+      const sel = state.selected.includes(code);
+      g.classList.toggle('sel', sel);
+      g.setAttribute('aria-pressed', String(sel));
+      refreshPick();
+    }
+
+    function refreshPick() {
+      const n = state.selected.length;
+      $('go-dir').disabled = n === 0;
+      $('go-dir').textContent = n === 0
+        ? 'Kies een halte'
+        : `Verder met ${n} halte${n === 1 ? '' : 's'}`;
+      $('pickcount').textContent = n === 0
+        ? 'Tik op een halte'
+        : state.selected.map(nameOf).join(' · ');
+    }
+
+    $('go-dir').addEventListener('click', () => {
+      $('dir-stops').textContent = state.selected.map(nameOf).join(' · ');
+      show('dir');
+    });
+
+    // ── 2. Direction ─────────────────────────────────────────────────────────
+    $('back-map').addEventListener('click', () => show('map'));
+
+    function chooseDirection(dir) {
+      state.direction = dir;
+      save();
+      state.loaded = false;
+      state.deps = [];
+      $('list').innerHTML = '<div class="empty">Laden…</div>';
+      paintDirection();
+      show('board');
+      load();
+    }
+
+    $('pick-to').addEventListener('click', () => chooseDirection(TO_STATION));
+    $('pick-away').addEventListener('click', () => chooseDirection(AWAY));
+
+    function paintDirection() {
+      const to = state.direction === TO_STATION;
+      const pill = $('dirpill');
+      pill.classList.toggle('to', to);
+      pill.classList.toggle('away', !to);
+      $('dirpill-txt').textContent = to ? 'Naar Heuvelstad Station' : 'Van Heuvelstad Station af';
+      $('board-stops').textContent = state.selected.map(nameOf).join(' · ');
+    }
+
+    $('dirpill').addEventListener('click', () => {
+      chooseDirection(state.direction === TO_STATION ? AWAY : TO_STATION);
+    });
+
+    $('back-dir').addEventListener('click', () => show('dir'));
+
+    // ── 3. Board ─────────────────────────────────────────────────────────────
     const elapsedMin = () =>
       state.loaded ? Math.floor((performance.now() - state.fetchedPerf) / 60_000) : 0;
-
-    const minutesLeft = (d) => d.minutesUntil - elapsedMin();
-
-    // The server keeps a bus on the board for a minute past its departure time, so
-    // "Nu" has to cover that grace minute too — otherwise a bus that is still at the
-    // stop would already read "Weg".
-    const GONE_BELOW = -1;
+    const minsLeft = (d) => d.minutesUntil - elapsedMin();
 
     function urgency(m) {
       if (m < GONE_BELOW) return 'gone';
@@ -630,217 +762,103 @@
       return '';
     }
 
-    function heroCount(m) {
+    function countHtml(m) {
       if (m < GONE_BELOW) return '<span class="n">Weg</span>';
       if (m <= 0) return '<span class="n">Nu</span>';
       return `<span class="n">${m}</span><span class="u">min</span>`;
     }
 
-    function rowCount(m) {
-      if (m < GONE_BELOW) return '–';
-      if (m <= 0) return 'Nu';
-      return `${m}<span class="u">m</span>`;
-    }
-
-    // ── Rendering ────────────────────────────────────────────────────────────
-    // The bus's own headsign ("Heuvelstad") is shown small: it identifies the bus at the
-    // stop, but it does not describe your trip — a 21 signed "Heuvelstad" runs past
-    // Heuvelstad Station and on to Bergveld.
-    function whenHtml(d, cls) {
-      const late = d.delayMinutes > 0;
-      const dep = late
-        ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)}</span>`
-        : esc(d.scheduledTime);
-      const arr = d.arrivalTime ? `<span class="arrow">→</span> ${esc(d.arrivalTime)}` : '';
-      return `<span class="${cls}">${dep} ${arr}</span>`;
-    }
-
-    function subHtml(d) {
-      const bits = [];
-      if (d.rideMinutes != null) bits.push(`${d.rideMinutes} min rit`);
-      if (d.delayMinutes > 0) bits.push(`+${d.delayMinutes} vertraging`);
-      bits.push(`lijn ${d.lineNumber} → ${d.destination}`);
-      return esc(bits.join(' · '));
-    }
-
-    function depHtml(d, hero) {
-      const m = minutesLeft(d);
+    function depHtml(d) {
+      const m = minsLeft(d);
       const live = state.liveTrips.has(d.journeyId);
-      const dot = live ? '<i class="live"></i>' : '';
-      const badge = `<span class="badge" style="--line:${lineColor(d.lineNumber)}">${esc(d.lineNumber)}</span>`;
+      const late = d.delayMinutes > 0;
+      const colour = liveryColor(d.lineNumber);
 
-      if (hero) {
-        return `
-          <button type="button" class="hero ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}">
-            ${badge}
-            <span class="hero-mid">
-              <span class="hero-when">${dot}${whenHtml(d, '')}</span>
-              <span class="hero-sub">${subHtml(d)}</span>
-            </span>
-            <span class="count ${urgency(m)}" data-base="${d.minutesUntil}">${heroCount(m)}</span>
-          </button>`;
-      }
+      const when = late
+        ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)} +${d.delayMinutes}</span>`
+        : esc(d.scheduledTime);
+      const multi = state.selected.length > 1;
+
       return `
-        <button type="button" class="row ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}">
-          ${badge}
-          <span class="row-mid">
-            <span class="row-when">${dot}${whenHtml(d, '')}</span>
-            <span class="row-sub">${subHtml(d)}</span>
+        <button type="button" class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
+                style="--livery:${colour}">
+          <span class="badge">${esc(d.lineNumber)}</span>
+          <span class="dep-mid">
+            <span class="dep-dest">
+              ${live ? '<i class="live"></i>' : ''}<span>${esc(d.destination)}</span>
+            </span>
+            <span class="dep-sub">${when}${multi ? ` · ${esc(d.stopName)}` : ''}</span>
           </span>
-          <span class="row-count ${urgency(m)}" data-base="${d.minutesUntil}">${rowCount(m)}</span>
+          <span class="cnt ${urgency(m)}" data-base="${d.minutesUntil}">${countHtml(m)}</span>
         </button>`;
     }
 
-    function renderBoard() {
-      const board = $('board');
+    function render() {
+      const list = $('list');
       if (!state.deps.length) {
-        const fromName = state.stops.find((s) => s.code === state.from)?.name ?? '';
-        const toName = state.stops.find((s) => s.code === state.to)?.name ?? '';
-        board.innerHTML =
-          `<div class="empty">Geen directe bus<br>${esc(fromName)} → ${esc(toName)}</div>`;
+        const where = state.selected.map(nameOf).join(', ');
+        const dir = state.direction === TO_STATION
+          ? 'naar Heuvelstad Station' : 'van Heuvelstad Station af';
+        list.innerHTML =
+          `<div class="empty">Geen bussen ${esc(dir)}<br>vanaf ${esc(where)}</div>`;
         return;
       }
-      board.innerHTML =
-        depHtml(state.deps[0], true) + state.deps.slice(1).map((d) => depHtml(d, false)).join('');
+      list.innerHTML = state.deps.map(depHtml).join('');
     }
 
-    function tickCountdowns() {
+    function tick() {
       if (!state.loaded) return;
       const e = elapsedMin();
       document.querySelectorAll('[data-base]').forEach((el) => {
         const m = Number(el.dataset.base) - e;
-        const next = el.classList.contains('count') ? heroCount(m) : rowCount(m);
+        const next = countHtml(m);
         if (el.innerHTML !== next) el.innerHTML = next;
         const u = urgency(m);
-        el.classList.toggle('now',  u === 'now');
+        el.classList.toggle('now', u === 'now');
         el.classList.toggle('soon', u === 'soon');
         el.classList.toggle('gone', u === 'gone');
       });
-      refreshStaleness();
+      staleness();
     }
 
-    function refreshStaleness() {
+    function staleness() {
       const age = Date.now() - state.fetchedWall;
-      const stale = state.loaded && age > STALE_AFTER_MS;
-      $('board').classList.toggle('stale', stale);
-      $('pulse').classList.toggle('bad', stale || !state.loaded);
+      const stale = state.loaded && age > STALE_AFTER;
+      $('list').classList.toggle('stale', stale);
+      $('pulse3').classList.toggle('bad', stale || !state.loaded);
       if (stale) {
-        setStatus($('status'), `Verouderd — ${Math.round(age / 1000)}s geen verbinding`, false, true);
+        setStatus(`Verouderd — ${Math.round(age / 1000)}s geen verbinding`, false, true);
       }
     }
 
-    function setStatus(el, text, loading, warn) {
+    function setStatus(text, loading, warn) {
+      const el = $('status');
       el.innerHTML = (loading ? '<span class="spinner"></span>' : '') + text;
       el.classList.toggle('warn', !!warn);
     }
 
-    // ── Stops / route ────────────────────────────────────────────────────────
-    function fillSelect(sel, selected) {
-      sel.innerHTML = state.stops
-        .map((s) => `<option value="${esc(s.code)}"${s.code === selected ? ' selected' : ''}>${esc(s.name)}</option>`)
-        .join('');
-    }
+    // Only the newest request may write to the board: bailing out while another is in
+    // flight would silently drop a direction the user just picked and leave the old
+    // one on screen.
+    let seq = 0;
 
-    function saveRoute() {
+    async function load() {
+      if (document.hidden || !state.selected.length) return;
+      const mine = ++seq;
+      const stops = state.selected.join(',');
+      const dir = state.direction;
+      if (!state.loaded) setStatus('Vertrektijden ophalen…', true, false);
+
       try {
-        localStorage.setItem('route', JSON.stringify({ from: state.from, to: state.to }));
-      } catch (_) { /* private mode */ }
-    }
-
-    function loadRoute() {
-      try {
-        const r = JSON.parse(localStorage.getItem('route') || 'null');
-        if (r?.from && r?.to && r.from !== r.to) return r;
-      } catch (_) { /* ignore */ }
-      return null;
-    }
-
-    async function initStops() {
-      const res = await fetch('/api/stops', { cache: 'no-store' });
-      state.stops = await res.json();
-
-      const saved = loadRoute();
-      const known = (c) => state.stops.some((s) => s.code === c);
-      if (saved && known(saved.from) && known(saved.to)) {
-        state.from = saved.from;
-        state.to = saved.to;
-      } else {
-        state.from = 'NL:S:48031'; // Hof van Heuvel
-        state.to = 'NL:S:32315';   // Lange Gracht
-      }
-
-      fillSelect($('from'), state.from);
-      fillSelect($('to'), state.to);
-    }
-
-    function onRouteChange() {
-      state.from = $('from').value;
-      state.to = $('to').value;
-
-      // Same stop both ends means nothing to show; nudge the other end off it.
-      if (state.from === state.to) {
-        const other = state.stops.find((s) => s.code !== state.from);
-        if (other) {
-          state.to = other.code;
-          $('to').value = other.code;
-        }
-      }
-
-      saveRoute();
-      state.loaded = false;
-      state.deps = [];
-      $('board').innerHTML = '<div class="empty">Laden…</div>';
-
-      // A new trip means a new set of relevant buses, so let the map re-frame itself.
-      if (map) {
-        didFitBuses = false;
-        selectedTripId = null;
-        drawStops();
-      }
-      loadDepartures();
-    }
-
-    $('from').addEventListener('change', onRouteChange);
-    $('to').addEventListener('change', onRouteChange);
-
-    $('swap').addEventListener('click', () => {
-      const btn = $('swap');
-      btn.classList.toggle('spin');
-      const f = state.from;
-      state.from = state.to;
-      state.to = f;
-      $('from').value = state.from;
-      $('to').value = state.to;
-      onRouteChange();
-    });
-
-    // ── Fetching ─────────────────────────────────────────────────────────────
-    // Every request carries a sequence number and only the newest one may write to
-    // the board. Skipping a fetch because another is in flight would silently drop a
-    // route the user just picked, leaving the previous trip's departures on screen.
-    let reqSeq = 0;
-
-    async function loadDepartures() {
-      if (document.hidden || !state.from || !state.to) return;
-
-      const seq = ++reqSeq;
-      const from = state.from;
-      const to = state.to;
-      if (!state.loaded) setStatus($('status'), 'Vertrektijden ophalen…', true, false);
-
-      const url = `/api/departures?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-      try {
-        const [depsRes, vehRes] = await Promise.all([
-          fetch(url, { cache: 'no-store' }),
+        const [bRes, vRes] = await Promise.all([
+          fetch(`/api/board?stops=${encodeURIComponent(stops)}&direction=${dir}`, { cache: 'no-store' }),
           fetch('/api/vehicles', { cache: 'no-store' }).catch(() => null),
         ]);
-        if (!depsRes.ok) throw new Error('HTTP ' + depsRes.status);
+        if (!bRes.ok) throw new Error('HTTP ' + bRes.status);
+        const data = await bRes.json();
+        const vehicles = vRes && vRes.ok ? await vRes.json() : [];
 
-        const data = await depsRes.json();
-        const vehicles = vehRes && vehRes.ok ? await vehRes.json() : [];
-
-        // A newer request (or a route change) has superseded this one.
-        if (seq !== reqSeq || from !== state.from || to !== state.to) return;
+        if (mine !== seq || dir !== state.direction) return;
 
         state.deps = data.departures || [];
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
@@ -848,35 +866,29 @@
         state.fetchedWall = Date.now();
         state.loaded = true;
 
-        renderBoard();
+        render();
         const live = state.deps.filter((d) => state.liveTrips.has(d.journeyId)).length;
-        setStatus($('status'), `Bijgewerkt ${hhmm(new Date())} · ${live} live`, false, false);
-        $('board').classList.remove('stale');
-        $('pulse').classList.remove('bad');
+        setStatus(`Bijgewerkt ${hhmm(new Date())} · ${live} live`, false, false);
+        $('list').classList.remove('stale');
+        $('pulse3').classList.remove('bad');
       } catch (e) {
-        if (seq !== reqSeq) return;
-        // Keep the last board on screen — a stale board beats a blank one. The
-        // staleness pass dims it and says so if this keeps failing.
+        if (mine !== seq) return;
+        // Keep the last board up — a stale board beats a blank one; the staleness
+        // pass dims it and says so if this keeps failing.
         if (!state.loaded) {
-          $('board').innerHTML = '<div class="empty">Geen verbinding</div>';
-          setStatus($('status'), 'Kon vertrektijden niet laden', false, true);
-          $('pulse').classList.add('bad');
+          $('list').innerHTML = '<div class="empty">Geen verbinding</div>';
+          setStatus('Kon vertrektijden niet laden', false, true);
+          $('pulse3').classList.add('bad');
         }
       }
     }
 
-    // ── Map ──────────────────────────────────────────────────────────────────
+    // ── Live map ─────────────────────────────────────────────────────────────
     let leafletPromise = null;
     let map = null;
-    let selectedTripId = null;
-    let pendingSelect = null;
-    let didFitBuses = false;
+    let vehicleTimer = null;
     const busMarkers = {};
-    const stopMarkers = {};
-    const polylineLoaded = {};
-    const polylineLayers = {};
-    const polylineCoords = {};
-    const prevPositions = {};
+    const prevPos = {};
 
     function loadLeaflet() {
       if (leafletPromise) return leafletPromise;
@@ -885,27 +897,16 @@
         css.rel = 'stylesheet';
         css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
         document.head.appendChild(css);
-
         const js = document.createElement('script');
         js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
         js.onload = resolve;
-        js.onerror = () => reject(new Error('Leaflet kon niet laden'));
+        js.onerror = () => reject(new Error('leaflet'));
         document.head.appendChild(js);
       });
       return leafletPromise;
     }
 
-    // A bus you can actually catch is coloured by its line; anything else is muted,
-    // so the map answers "where is my bus" rather than "where are all the buses".
-    const relevantTrips = () => new Set(state.deps.map((d) => d.journeyId));
-
-    function busColor(tripId, lineNumber) {
-      const dep = state.deps.find((d) => d.journeyId === tripId);
-      if (!dep) return COLOR_OTHER;
-      return dep.delayMinutes > 0 ? COLOR_DELAYED : lineColor(lineNumber);
-    }
-
-    function calcBearing(lat1, lon1, lat2, lon2) {
+    function bearing(lat1, lon1, lat2, lon2) {
       const dLon = (lon2 - lon1) * Math.PI / 180;
       const f1 = lat1 * Math.PI / 180, f2 = lat2 * Math.PI / 180;
       const y = Math.sin(dLon) * Math.cos(f2);
@@ -913,54 +914,20 @@
       return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
     }
 
-    function nearestSegmentBearing(coords, lat, lon) {
-      let minDist = Infinity, best = null;
-      for (let i = 0; i < coords.length - 1; i++) {
-        const dx = lat - coords[i][0], dy = lon - coords[i][1];
-        const d = dx * dx + dy * dy;
-        if (d < minDist) { minDist = d; best = i; }
-      }
-      return best !== null
-        ? calcBearing(coords[best][0], coords[best][1], coords[best + 1][0], coords[best + 1][1])
-        : null;
-    }
-
-    function decodePolyline(encoded) {
-      let index = 0, lat = 0, lng = 0;
-      const result = [];
-      while (index < encoded.length) {
-        let b, shift = 0, val = 0;
-        do { b = encoded.charCodeAt(index++) - 63; val |= (b & 31) << shift; shift += 5; } while (b >= 32);
-        lat += (val & 1) ? ~(val >> 1) : (val >> 1);
-        shift = 0; val = 0;
-        do { b = encoded.charCodeAt(index++) - 63; val |= (b & 31) << shift; shift += 5; } while (b >= 32);
-        lng += (val & 1) ? ~(val >> 1) : (val >> 1);
-        result.push([lat / 1e5, lng / 1e5]);
-      }
-      return result;
-    }
-
-    function todayDate() {
-      const n = new Date();
-      return n.getFullYear().toString()
-        + String(n.getMonth() + 1).padStart(2, '0')
-        + String(n.getDate()).padStart(2, '0');
-    }
-
-    function busIcon(lineNumber, bearing, color, dim) {
-      const rot = bearing ?? 0;
+    function busIcon(line, brg, colour, dim) {
+      const rot = brg ?? 0;
       const size = dim ? 26 : 36;
       return L.divIcon({
         html: `
-          <div style="position:relative;width:${size}px;height:${size}px;transform:rotate(${rot}deg);opacity:${dim ? 0.55 : 1}">
-            <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);
-              width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;
-              border-bottom:8px solid ${color};opacity:${bearing != null ? 1 : 0}"></div>
-            <div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:#fff;
+          <div style="position:relative;width:${size}px;height:${size}px;transform:rotate(${rot}deg);opacity:${dim ? 0.5 : 1}">
+            <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;
+              border-left:5px solid transparent;border-right:5px solid transparent;
+              border-bottom:8px solid ${colour};opacity:${brg != null ? 1 : 0}"></div>
+            <div style="width:${size}px;height:${size}px;border-radius:50%;background:${colour};color:#fff;
               display:flex;align-items:center;justify-content:center;font-weight:800;
-              font-size:${dim ? 10 : 12}px;border:2.5px solid #fff;
-              box-shadow:0 2px 8px rgba(0,0,0,0.3);font-family:'Outfit',sans-serif">
-              <span style="display:inline-block;transform:rotate(${-rot}deg)">${esc(lineNumber)}</span>
+              font-size:${dim ? 10 : 12}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
+              font-family:'Outfit',sans-serif">
+              <span style="display:inline-block;transform:rotate(${-rot}deg)">${esc(line)}</span>
             </div>
           </div>`,
         iconSize: [size, size],
@@ -970,92 +937,32 @@
       });
     }
 
-    // All nine corridor stops are drawn, but only the two ends of your trip are
-    // emphasised and permanently labelled — nine labels is noise.
-    function drawStops() {
-      for (const s of state.stops) {
-        const isEnd = s.code === state.from || s.code === state.to;
-        const style = isEnd
-          ? { radius: 8, fillColor: '#fff', color: '#004899', weight: 3, fillOpacity: 1 }
-          : { radius: 4, fillColor: '#fff', color: '#94a3b8', weight: 2, fillOpacity: 1 };
-
-        let mk = stopMarkers[s.code];
-        if (mk) {
-          mk.setStyle(style);
-          mk.setRadius(style.radius);
-        } else {
-          mk = L.circleMarker([s.lat, s.lon], style).addTo(map);
-          stopMarkers[s.code] = mk;
-        }
-
-        mk.unbindTooltip();
-        mk.bindTooltip(s.name, {
-          permanent: isEnd,
-          direction: isEnd ? 'bottom' : 'top',
-          offset: [0, isEnd ? 6 : -6],
-          className: 'stop-label',
-        });
-      }
-    }
-
     function initMap() {
       if (map) return;
-      $('map-loading')?.remove();
-      map = L.map('map-container', { zoomControl: true });
+      $('maploading')?.remove();
+      map = L.map('map-el', { zoomControl: true });
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
 
-      drawStops();
-      const ends = state.stops.filter((s) => s.code === state.from || s.code === state.to);
-      map.fitBounds(L.latLngBounds(ends.map((s) => [s.lat, s.lon])), { padding: [55, 55], maxZoom: 15 });
-      map.on('click', () => selectTrip(null));
-    }
-
-    function selectTrip(tripId) {
-      selectedTripId = (selectedTripId === tripId) ? null : tripId;
-      applyRouteVisibility();
-      if (selectedTripId && busMarkers[selectedTripId]) {
-        map.panTo(busMarkers[selectedTripId].getLatLng());
-        busMarkers[selectedTripId].openPopup();
+      for (const s of state.stops) {
+        const chosen = state.selected.includes(s.code);
+        L.circleMarker([s.lat, s.lon], {
+          radius: chosen ? 8 : 4,
+          fillColor: '#fff',
+          color: chosen ? '#047857' : '#94a3b8',
+          weight: chosen ? 3 : 2,
+          fillOpacity: 1,
+        }).bindTooltip(s.name, {
+          permanent: chosen, direction: 'bottom', offset: [0, 6], className: 'stoplbl',
+        }).addTo(map);
       }
-    }
 
-    function applyRouteVisibility() {
-      for (const [tripId, layer] of Object.entries(polylineLayers)) {
-        layer.setStyle({
-          opacity: !selectedTripId ? 0.35 : (tripId === selectedTripId ? 0.9 : 0),
-        });
-      }
-    }
-
-    async function ensurePolyline(tripId, color) {
-      if (polylineLoaded[tripId]) return;
-      polylineLoaded[tripId] = true;
-      try {
-        const res = await fetch(`/api/journey/polyline?id=${encodeURIComponent(tripId)}&date=${todayDate()}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const encoded = data.polyLines?.[0];
-        if (!encoded) return;
-        const coords = decodePolyline(encoded);
-        if (coords.length > 1) {
-          polylineCoords[tripId] = coords;
-          const opacity = selectedTripId && selectedTripId !== tripId ? 0 : 0.35;
-          polylineLayers[tripId] = L.polyline(coords, { color, weight: 4, opacity }).addTo(map);
-        }
-      } catch (_) { /* the shape is a nicety, not required */ }
-    }
-
-    function popupHtml(v, dep, color) {
-      let html = `<b style="color:${color}">Lijn ${esc(v.lineNumber)}</b>`;
-      if (!dep) return html + '<br><span style="opacity:0.7">rijdt niet naar je bestemming</span>';
-      const m = minutesLeft(dep);
-      const when = m < 0 ? 'vertrokken' : m <= 0 ? 'nu' : `over ${m} min`;
-      html += `<br>${esc(dep.expectedTime)}`;
-      if (dep.arrivalTime) html += ` → ${esc(dep.arrivalTime)}`;
-      return html + `<br><span style="opacity:0.7">${when}</span>`;
+      const chosen = state.stops.filter((s) => state.selected.includes(s.code));
+      map.fitBounds(L.latLngBounds(chosen.map((s) => [s.lat, s.lon])), {
+        padding: [60, 60], maxZoom: 14,
+      });
     }
 
     const MIN_MOVE = 0.00015; // ~17 m — below this, keep the previous bearing
@@ -1064,158 +971,106 @@
       if (!map || document.hidden) return;
       try {
         const res = await fetch('/api/vehicles', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) return;
         const vehicles = await res.json();
-        const mine = relevantTrips();
+        const mine = new Set(state.deps.map((d) => d.journeyId));
 
         const liveIds = new Set(vehicles.map((v) => v.tripId));
         for (const id of Object.keys(busMarkers)) {
           if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
         }
 
-        // Only draw route shapes for buses that can actually take you there.
-        await Promise.all(
-          vehicles.filter((v) => mine.has(v.tripId))
-                  .map((v) => ensurePolyline(v.tripId, busColor(v.tripId, v.lineNumber)))
-        );
-
         for (const v of vehicles) {
-          const dep = state.deps.find((d) => d.journeyId === v.tripId) || null;
-          const color = busColor(v.tripId, v.lineNumber);
+          // Same colour as the badge on the board, and as the real bus.
+          const colour = liveryHex(v.lineNumber);
           const dim = !mine.has(v.tripId);
-          const latlng = [v.latitude, v.longitude];
-
-          if (polylineLayers[v.tripId]) polylineLayers[v.tripId].setStyle({ color });
-
-          // Bearing priority: feed → movement between polls → route shape
-          const prev = prevPositions[v.tripId];
-          let bearing;
-          if (v.bearing != null && v.bearing !== 0) {
-            bearing = v.bearing;
-          } else {
-            bearing = prev?.bearing ?? null;
+          const prev = prevPos[v.tripId];
+          let brg = v.bearing || null;
+          if (!brg) {
+            brg = prev?.brg ?? null;
             if (prev) {
               const moved = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
-              if (moved > MIN_MOVE) bearing = calcBearing(prev.lat, prev.lon, v.latitude, v.longitude);
-            }
-            if (bearing === null && polylineCoords[v.tripId]) {
-              bearing = nearestSegmentBearing(polylineCoords[v.tripId], v.latitude, v.longitude);
+              if (moved > MIN_MOVE) brg = bearing(prev.lat, prev.lon, v.latitude, v.longitude);
             }
           }
-          prevPositions[v.tripId] = { lat: v.latitude, lon: v.longitude, bearing };
+          prevPos[v.tripId] = { lat: v.latitude, lon: v.longitude, brg };
 
-          const popup = popupHtml(v, dep, color);
+          const dep = state.deps.find((d) => d.journeyId === v.tripId);
+          const popup = `<b style="color:${colour}">Lijn ${esc(v.lineNumber)}</b>` +
+            (dep ? `<br>${esc(dep.destination)}<br><span style="opacity:.7">${esc(dep.expectedTime)} vanaf ${esc(dep.stopName)}</span>`
+                 : '<br><span style="opacity:.7">rijdt niet vanaf je halte</span>');
+
           if (busMarkers[v.tripId]) {
-            busMarkers[v.tripId].setLatLng(latlng).setIcon(busIcon(v.lineNumber, bearing, color, dim));
+            busMarkers[v.tripId]
+              .setLatLng([v.latitude, v.longitude])
+              .setIcon(busIcon(v.lineNumber, brg, colour, dim));
             busMarkers[v.tripId].getPopup()?.setContent(popup);
           } else {
-            const id = v.tripId;
-            busMarkers[id] = L.marker(latlng, { icon: busIcon(v.lineNumber, bearing, color, dim), zIndexOffset: dim ? 0 : 500 })
-              .bindPopup(popup, { autoPan: false })
-              .addTo(map)
-              .on('click', (e) => { L.DomEvent.stopPropagation(e); selectTrip(id); });
+            busMarkers[v.tripId] = L.marker([v.latitude, v.longitude], {
+              icon: busIcon(v.lineNumber, brg, colour, dim),
+              zIndexOffset: dim ? 0 : 500,
+            }).bindPopup(popup, { autoPan: false }).addTo(map);
           }
         }
-
-        applyRouteVisibility();
-
-        // Frame the stops plus the buses that can take you there — buses on these
-        // lines run out to Heuvelbroek and Bergveld, so framing the stops alone
-        // leaves most of them off-screen.
-        const mineLive = vehicles.filter((v) => mine.has(v.tripId));
-        if (!didFitBuses && mineLive.length && !pendingSelect) {
-          didFitBuses = true;
-          const ends = state.stops.filter((s) => s.code === state.from || s.code === state.to);
-          map.fitBounds(
-            L.latLngBounds([
-              ...ends.map((s) => [s.lat, s.lon]),
-              ...mineLive.map((v) => [v.latitude, v.longitude]),
-            ]),
-            { padding: [45, 45], maxZoom: 14 }
-          );
-        }
-
-        if (pendingSelect && busMarkers[pendingSelect]) {
-          const id = pendingSelect;
-          pendingSelect = null;
-          didFitBuses = true;
-          selectedTripId = null;
-          selectTrip(id);
-          map.setZoom(Math.max(map.getZoom(), 14));
-        }
-
-        const n = mineLive.length;
-        setStatus($('map-status'),
-          n === 0 ? `Geen bus voor jouw rit live · ${hhmm(new Date())}`
-                  : `${n} bus${n !== 1 ? 'sen' : ''} onderweg · ${hhmm(new Date())}`,
-          false, n === 0);
-      } catch (e) {
-        setStatus($('map-status'), 'Geen verbinding', false, true);
-      }
+      } catch (_) { /* the map is a bonus; the board is the product */ }
     }
 
-    // ── Tabs ─────────────────────────────────────────────────────────────────
-    let vehicleTimer = null;
-
-    function setVehiclePolling(ms) {
-      if (vehicleTimer) clearInterval(vehicleTimer);
-      vehicleTimer = ms ? setInterval(refreshVehicles, ms) : null;
+    function setVehiclePolling(on) {
+      if (vehicleTimer) { clearInterval(vehicleTimer); vehicleTimer = null; }
+      if (on) vehicleTimer = setInterval(refreshVehicles, VEHICLES_MS);
     }
 
-    async function showTab(tab) {
-      state.tab = tab;
-      const isMap = tab === 'map';
-      $('view-departures').style.display = isMap ? 'none' : 'block';
-      $('view-map').classList.toggle('on', isMap);
-      $('tab-departures').setAttribute('aria-selected', String(!isMap));
-      $('tab-map').setAttribute('aria-selected', String(isMap));
-
-      if (!isMap) { setVehiclePolling(null); return; }
-
+    $('toggle-map').addEventListener('click', async () => {
+      state.mapOpen = !state.mapOpen;
+      $('livemap').hidden = !state.mapOpen;
+      $('board-scroll').style.display = state.mapOpen ? 'none' : 'block';
+      $('toggle-map').setAttribute('aria-label', state.mapOpen ? 'Terug naar lijst' : 'Live kaart');
+      $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
+        ? '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'
+        : '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
+      if (!state.mapOpen) { setVehiclePolling(false); return; }
       try {
-        setStatus($('map-status'), 'Kaart laden…', true, false);
         await loadLeaflet();
         initMap();
-        drawStops();
         map.invalidateSize();
         await refreshVehicles();
-        setVehiclePolling(VEHICLES_FAST_MS);
-      } catch (e) {
-        const box = $('map-loading');
+        setVehiclePolling(true);
+      } catch (_) {
+        const box = $('maploading');
         if (box) box.textContent = 'Kaart kon niet laden';
-        setStatus($('map-status'), 'Kaart kon niet laden', false, true);
       }
-    }
-
-    $('tab-departures').addEventListener('click', () => showTab('departures'));
-    $('tab-map').addEventListener('click', () => showTab('map'));
-
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('.tappable[data-trip]');
-      if (!btn) return;
-      pendingSelect = btn.dataset.trip;
-      showTab('map');
     });
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dep.tappable[data-trip]');
+      if (!btn || state.mapOpen) return;
+      $('toggle-map').click();
+    });
+
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
-      updateClock();
-      loadDepartures();
-      if (state.tab === 'map') refreshVehicles();
+      tickClock();
+      if (state.screen === 'board') {
+        load();
+        if (state.mapOpen) refreshVehicles();
+      }
     });
-    window.addEventListener('online', () => loadDepartures());
+    window.addEventListener('online', () => { if (state.screen === 'board') load(); });
 
     (async () => {
       try {
-        await initStops();
-      } catch (e) {
-        $('board').innerHTML = '<div class="empty">Kon haltes niet laden</div>';
+        state.stops = await (await fetch('/api/stops', { cache: 'no-store' })).json();
+      } catch (_) {
+        $('pickcount').textContent = 'Kon haltes niet laden';
         return;
       }
-      loadDepartures();
-      setInterval(loadDepartures, DEPS_POLL_MS);
-      setInterval(tickCountdowns, 1_000);
+      restore();
+      drawNetwork();
+      paintDirection();
+      show('map'); // always start on the map, with last trip pre-selected
+      setInterval(load, POLL_MS);
+      setInterval(tick, 1_000);
     })();
   </script>
 </body>

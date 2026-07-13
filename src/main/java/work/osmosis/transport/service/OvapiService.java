@@ -5,10 +5,11 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import work.osmosis.transport.config.TransportProperties;
+import work.osmosis.transport.model.BoardResponse;
 import work.osmosis.transport.model.Departure;
-import work.osmosis.transport.model.DeparturesResponse;
 import work.osmosis.transport.model.Stop;
 
 import java.time.Duration;
@@ -27,17 +28,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Departures for a chosen origin -> destination pair.
+ * The departure board for a set of stops, in one direction along the line.
  *
- * A bus is only listed if its journey calls at the origin and then, later, at the
- * destination. That single rule replaces any per-line allow-list: line 31 shares the
- * corridor from Bergveld down to Weideweg but then branches off to Voorbeeldstad,
- * so it never matches a trip to Hof van Heuvel, while still showing up for the stop
- * pairs it genuinely serves.
- *
- * Destination labels cannot answer this: a line 21 signed "Heuvelstad" passes Heuvelstad
- * Station and carries on to Bergveld, so the label points opposite to the direction
- * of travel.
+ * "Towards Heuvelstad Station" means exactly what it says: the journey calls at Heuvelstad
+ * Station somewhere after the stop you are standing at. Everything else is heading
+ * away from it. Nothing here is derived from the destination label, which cannot
+ * answer the question — a line 21 signed "Heuvelstad" runs past Heuvelstad Station and on
+ * to Bergveld, so the sign on the front points the opposite way to the travel
+ * direction. The journey's own stop sequence is the only honest source.
  */
 @Service
 public class OvapiService {
@@ -51,6 +49,9 @@ public class OvapiService {
     /** How long a bus stays on the board after the time it was expected to leave. */
     private static final int GRACE_MINUTES = 1;
 
+    public static final String TO_STATION = "TO_STATION";
+    public static final String AWAY = "AWAY";
+
     private final TransportProperties props;
     private final JourneyRouteService routes;
     private final Map<String, CachedPanel> panelCache = new ConcurrentHashMap<>();
@@ -60,46 +61,73 @@ public class OvapiService {
         this.routes = routes;
     }
 
-    public DeparturesResponse getDepartures(String fromCode, String toCode) {
-        Stop from = props.stopByCode(fromCode);
-        Stop to = props.stopByCode(toCode);
-        if (from == null || to == null || from.equals(to)) {
-            return new DeparturesResponse(from, to, List.of());
+    /**
+     * Keeps the panel and journey-route caches hot in the background.
+     *
+     * Working out a direction needs the journey's stop sequence, and on a cold cache
+     * that is a page fetch per journey — several seconds for the first request, which
+     * the user would spend staring at "Laden…". The journey cache is also cleared when
+     * the date rolls over, so without this the first load of every day would be slow.
+     * Steady-state cost is just the stop panels: journey routes never change, so each
+     * one is fetched at most once a day.
+     */
+    @Scheduled(initialDelay = 2_000, fixedDelay = 90_000)
+    public void warmCaches() {
+        ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
+        try {
+            List<JourneyAtStop> journeys = props.getStops().parallelStream()
+                    .flatMap(s -> panel(s.code(), now).values().stream())
+                    .toList();
+            journeys.parallelStream()
+                    .forEach(j -> routes.stopSequence(j.journeyId(), j.journeyDate()));
+            log.debug("Warmed {} journeys across {} stops", journeys.size(), props.getStops().size());
+        } catch (Exception e) {
+            log.warn("Cache warm-up failed: {}", e.getMessage());
         }
+    }
+
+    public BoardResponse getBoard(List<String> stopCodes, String direction) {
+        String dir = AWAY.equals(direction) ? AWAY : TO_STATION;
+
+        List<Stop> stops = stopCodes.stream()
+                .map(props::stopByCode)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (stops.isEmpty()) return new BoardResponse(List.of(), dir, List.of());
 
         ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
-        Map<String, JourneyAtStop> atFrom = panel(fromCode, now);
-        Map<String, JourneyAtStop> atTo = panel(toCode, now);
+
+        // Everything still due at each of the chosen stops.
+        List<Pending> pending = new ArrayList<>();
+        for (Stop stop : stops) {
+            for (JourneyAtStop j : panel(stop.code(), now).values()) {
+                // Keep a bus on the board for a minute after it was due: it may still be
+                // at the stop, and dropping it the instant its time ticks over is how you
+                // end up running for a bus the app has already forgotten.
+                if (!now.isBefore(j.expectedTime().plusMinutes(GRACE_MINUTES))) continue;
+                pending.add(new Pending(stop, j));
+            }
+        }
+
+        // Deciding the direction needs each journey's stop sequence. They are cached for
+        // the day, but a cold cache would otherwise fetch them one at a time.
+        pending.parallelStream()
+                .forEach(p -> routes.stopSequence(p.journey().journeyId(), p.journey().journeyDate()));
 
         List<Departure> out = new ArrayList<>();
-        for (JourneyAtStop dep : atFrom.values()) {
-            // Keep a bus listed for a minute after it was due — it may well still be at
-            // the stop, and dropping it the moment its time ticks over is how you end up
-            // running for a bus the app has already forgotten.
-            if (!now.isBefore(dep.expectedTime().plusMinutes(GRACE_MINUTES))) continue;
-
-            JourneyAtStop arr = atTo.get(dep.journeyId());
-
-            // Fast path: the journey is listed at both stops, so the order of its two
-            // times settles the direction with no extra request. Otherwise fall back to
-            // the journey's stop sequence, which also covers a bus that terminates at the
-            // destination (drgl lists no departure there, so it is absent from that panel).
-            boolean goesThere = arr != null
-                    ? arr.expectedTime().isAfter(dep.expectedTime())
-                    : routes.travelsBetween(dep.journeyId(), dep.journeyDate(), fromCode, toCode);
-            if (!goesThere) continue;
-
-            String arrivalTime = arr != null ? arr.expectedTime().format(TIME_FMT) : null;
-            Integer rideMinutes = arr != null
-                    ? (int) Duration.between(dep.expectedTime(), arr.expectedTime()).toMinutes()
-                    : null;
-
-            out.add(toDeparture(dep, now, arrivalTime, rideMinutes));
+        for (Pending p : pending) {
+            JourneyAtStop j = p.journey();
+            boolean toStation = routes.travelsBetween(
+                    j.journeyId(), j.journeyDate(), p.stop().code(), props.getStationCode());
+            if (!dir.equals(toStation ? TO_STATION : AWAY)) continue;
+            out.add(toDeparture(p.stop(), j, now));
         }
 
         out.sort(Comparator.comparingInt(Departure::minutesUntil));
-        return new DeparturesResponse(from, to, out.stream().limit(props.getMaxResults()).toList());
+        return new BoardResponse(stops, dir, out.stream().limit(props.getMaxResults()).toList());
     }
+
+    private record Pending(Stop stop, JourneyAtStop journey) {}
 
     private record CachedPanel(Map<String, JourneyAtStop> journeys, long expiresAt) {}
 
@@ -137,13 +165,12 @@ public class OvapiService {
 
                 ZonedDateTime scheduled = parseTime(timeText, now);
                 if (scheduled == null) continue;
-                ZonedDateTime expected = scheduled.plusMinutes(parseDelay(timeText));
 
                 result.putIfAbsent(m.group(1), new JourneyAtStop(
                         m.group(1),
                         m.group(2),
                         scheduled,
-                        expected,
+                        scheduled.plusMinutes(parseDelay(timeText)),
                         item.select(".ott-linecode").text().trim(),
                         item.select(".ott-destination").text().trim()
                 ));
@@ -160,16 +187,16 @@ public class OvapiService {
      * number is how late the bus is running, so "12:47 +3" is a bus timetabled for 12:47
      * that will actually leave at 12:50 — not a bus leaving at 12:47 that was due at 12:44.
      *
-     * <p>Reading it the other way round made a late bus disappear from the board {@code delay}
-     * minutes before it turned up, because {@link #getDepartures} drops anything whose expected
-     * time has passed: a 22 running 3 minutes late vanished while it was still a minute away.
+     * <p>Reading it the other way round makes a late bus disappear from the board {@code delay}
+     * minutes before it turns up, because anything whose expected time has passed gets dropped:
+     * a bus running late vanished while it was still a minute from the stop.
      */
     private ZonedDateTime parseTime(String text, ZonedDateTime now) {
         // "10:56 +27" | "11:25"
         try {
             LocalTime time = LocalTime.parse(text.split("\\s+")[0], TIME_FMT);
             ZonedDateTime dt = ZonedDateTime.of(now.toLocalDate(), time, AMSTERDAM);
-            // Just after midnight, a 23:5x departure belongs to yesterday, not tomorrow.
+            // Just after midnight a 23:5x departure belongs to yesterday, not tomorrow.
             if (dt.minusHours(12).isAfter(now)) dt = dt.minusDays(1);
             else if (dt.plusHours(12).isBefore(now)) dt = dt.plusDays(1);
             return dt;
@@ -190,18 +217,19 @@ public class OvapiService {
         return 0;
     }
 
-    private Departure toDeparture(JourneyAtStop j, ZonedDateTime now, String arrivalTime, Integer rideMinutes) {
+    private Departure toDeparture(Stop stop, JourneyAtStop j, ZonedDateTime now) {
         return new Departure(
+                stop.code(),
+                stop.name(),
                 j.scheduledTime().format(TIME_FMT),
                 j.expectedTime().format(TIME_FMT),
                 j.delayMinutes(),
                 j.lineNumber(),
                 j.destination(),
+                props.liveryOf(j.lineNumber()),
                 (int) Duration.between(now, j.expectedTime()).toMinutes(),
                 j.journeyId(),
-                j.journeyDate(),
-                arrivalTime,
-                rideMinutes
+                j.journeyDate()
         );
     }
 

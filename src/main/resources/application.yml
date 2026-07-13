@@ -12,12 +12,15 @@ transport:
     base-url: https://drgl.nl
   # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
   panel-cache-ms: 12000
-  max-results: 6
+  max-results: 12
   # Which vehicles to pull out of the GTFS-RT feed. Trip ids look like
   # "OP:1021:1024" — the middle number is 1000 + the line number.
   tracked-lines: [21, 23, 24, 22, 25, 31, 32, 33]
-  default-from: "NL:S:48031"   # Hof van Heuvel
-  default-to: "NL:S:32315"     # Lange Gracht
+  # Express runs red buses and red line badges; the other OP lines are blue. Taken
+  # from the line badges printed on the Lange Gracht stop sign itself.
+  express-lines: [31, 32, 33]
+  # "Towards Heuvelstad Station" is measured against this stop.
+  station-code: "NL:S:11257"
   # The Heuvelstad Station <-> Bergveld corridor, ordered Station -> Bergveld.
   # Coordinates from OpenStreetMap bus-stop nodes.
   stops:
