@@ -498,20 +498,22 @@
       <button class="iconbtn" id="back-map" aria-label="Terug">←</button>
       <h1>Welke kant op?<span class="sub" id="dir-stops"></span></h1>
     </div>
+    <!-- Heuvelstad Station sits on the right, so each arrow points the way you travel:
+         left = away from it, right = towards it. -->
     <div class="split">
-      <button class="half to" id="pick-to">
+      <button class="half away" id="pick-away">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
         </svg>
-        <span class="big">Naar Heuvelstad<br>Station</span>
-        <span class="small">Richting het centrum<br>en het treinstation</span>
+        <span class="big">Van Heuvelstad<br>Station af</span>
+        <span class="small">Richting Bergveld,<br>Heuvelbroek of Voorbeeldstad</span>
       </button>
-      <button class="half away" id="pick-away">
+      <button class="half to" id="pick-to">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
         </svg>
-        <span class="big">Van Heuvelstad<br>Station af</span>
-        <span class="small">Richting Bergveld,<br>Heuvelbroek of Voorbeeldstad</span>
+        <span class="big">Naar Heuvelstad<br>Station</span>
+        <span class="small">Richting het centrum<br>en het treinstation</span>
       </button>
     </div>
   </section>
