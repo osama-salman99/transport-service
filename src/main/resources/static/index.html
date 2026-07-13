@@ -610,23 +610,8 @@
     tickClock();
     setInterval(tickClock, 10_000);
 
-    // ── Persistence ──────────────────────────────────────────────────────────
-    function save() {
-      try {
-        localStorage.setItem('trip', JSON.stringify({
-          selected: state.selected, direction: state.direction,
-        }));
-      } catch (_) { /* private mode */ }
-    }
-    function restore() {
-      try {
-        const t = JSON.parse(localStorage.getItem('trip') || 'null');
-        if (t?.selected?.length) {
-          state.selected = t.selected.filter((c) => NODES[c]);
-          state.direction = t.direction === AWAY ? AWAY : TO_STATION;
-        }
-      } catch (_) { /* ignore */ }
-    }
+    // Selections are deliberately not persisted: every visit starts on the network
+    // with nothing chosen, so the app never opens showing yesterday's trip.
 
     // ── Screens ──────────────────────────────────────────────────────────────
     function show(screen) {
@@ -725,7 +710,6 @@
 
     function chooseDirection(dir) {
       state.direction = dir;
-      save();
       state.loaded = false;
       state.deps = [];
       $('list').innerHTML = '<div class="empty">Laden…</div>';
@@ -1068,10 +1052,9 @@
         $('pickcount').textContent = 'Kon haltes niet laden';
         return;
       }
-      restore();
       drawNetwork();
       paintDirection();
-      show('map'); // always start on the map, with last trip pre-selected
+      show('map'); // always start on the network with nothing selected
       setInterval(load, POLL_MS);
       setInterval(tick, 1_000);
     })();
