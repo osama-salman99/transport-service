@@ -579,36 +579,34 @@
     // is what makes the whole width of a row a safe tap target: no two stops ever
     // share a row, so a tap can only ever mean one stop.
     //
-    // Four rails, drawn in the buses' own liveries (blue OP, red Express):
+    // Three rails, drawn in the buses' own liveries (blue OP, red Express):
     //   spine  21/22, Heuvelstad Station all the way up to Bergveld.
     //   24     leaves the spine at Merelstraat and runs up the Buitenweg.
-    //   23     bypasses the centre to the west and rejoins the spine at the hospital.
     //   express   the corner the Express buses cut, off the spine and past Het Kloostererf.
-    const LABEL_X = 172;
+    // The 23 gets no rail of its own: it reaches the hospital by a western bypass with
+    // no stop on it that we care about, so drawing it would be a line to nowhere.
+    const LABEL_X = 140;
     const NODES = {
-      'NL:S:52681': { x: 112, y: 34,  hub: true }, // Bergveld Station
-      'NL:S:48031': { x: 112, y: 76  },            // Hof van Heuvel
-      'NL:S:44546': { x: 112, y: 118 },            // Heuvels Medisch Centrum
-      'NL:S:88419': { x: 72,  y: 160 },            // Buitenweg
-      'NL:S:74584': { x: 34,  y: 202 },            // Schildersweg
-      'NL:S:15171': { x: 112, y: 244 },            // Smidstraat
-      'NL:S:25246': { x: 112, y: 286 },            // Weideweg
-      'NL:S:44274': { x: 72,  y: 328 },            // Tuinstraat
-      'NL:S:87427': { x: 72,  y: 370 },            // Wagenmakersstraat
-      'NL:S:31802': { x: 144, y: 412 },            // Het Kloostererf
-      'NL:S:39871': { x: 112, y: 454 },            // Kruidstraat
-      'NL:S:32315': { x: 112, y: 496 },            // Lange Gracht
-      'NL:S:92132': { x: 112, y: 538 },            // Merelstraat
-      'NL:S:11257': { x: 112, y: 580, hub: true }, // Heuvelstad Station
+      'NL:S:52681': { x: 80,  y: 34,  hub: true }, // Bergveld Station
+      'NL:S:48031': { x: 80,  y: 76  },            // Hof van Heuvel
+      'NL:S:44546': { x: 80,  y: 118 },            // Heuvels Medisch Centrum
+      'NL:S:88419': { x: 40,  y: 160 },            // Buitenweg (Schildersweg)
+      'NL:S:15171': { x: 80,  y: 202 },            // Smidstraat
+      'NL:S:25246': { x: 80,  y: 244 },            // Weideweg
+      'NL:S:44274': { x: 40,  y: 286 },            // Tuinstraat
+      'NL:S:87427': { x: 40,  y: 328 },            // Wagenmakersstraat
+      'NL:S:31802': { x: 112, y: 370 },            // Het Kloostererf
+      'NL:S:39871': { x: 80,  y: 412 },            // Kruidstraat
+      'NL:S:32315': { x: 80,  y: 454 },            // Lange Gracht
+      'NL:S:92132': { x: 80,  y: 496 },            // Merelstraat
+      'NL:S:11257': { x: 80,  y: 538, hub: true }, // Heuvelstad Station
     };
     // Elbows are 45° so the diagram reads as a transit map rather than a scatter of
-    // lines. No two rails cross: the 23 slips west below Merelstraat and comes back
-    // in above Buitenweg, which is exactly what it does on the ground.
+    // lines, and no two rails cross.
     const RAILS = [
-      { cls: 'rail-blue', points: '112,580 112,34' },
-      { cls: 'rail-blue', points: '112,538 72,496 72,160' },
-      { cls: 'rail-blue', points: '112,580 84,552 34,552 34,118 112,118' },
-      { cls: 'rail-red',  points: '112,496 144,464 144,318 112,286' },
+      { cls: 'rail-blue', points: '80,538 80,34' },
+      { cls: 'rail-blue', points: '80,496 40,454 40,160' },
+      { cls: 'rail-red',  points: '80,454 112,422 112,276 80,244' },
     ];
 
     const state = {
@@ -654,7 +652,7 @@
     // ── 1. Schematic network ─────────────────────────────────────────────────
     function drawNetwork() {
       const svg = $('net');
-      svg.setAttribute('viewBox', '0 0 380 620');
+      svg.setAttribute('viewBox', '0 0 360 580');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
       const drawn = state.stops.filter((s) => NODES[s.code]);
@@ -666,16 +664,16 @@
       // exactly one stop. The band is aria-hidden; the group below is the real control.
       let html = `<g class="bands">` + drawn.map((s) => `
           <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
-                x="6" y="${NODES[s.code].y - 20}" width="368" height="40" rx="10"/>`).join('') + `</g>`;
+                x="6" y="${NODES[s.code].y - 20}" width="348" height="40" rx="10"/>`).join('') + `</g>`;
 
       html += RAILS
         .map((r) => `<polyline class="rail ${r.cls}" points="${r.points}"/>`)
         .join('') + `
         <g class="legend">
-          <line x1="14" y1="608" x2="36" y2="608" class="rail rail-blue" stroke-width="6"/>
-          <text x="44" y="613" class="legend-txt">21 · 23 · 24 · 22</text>
-          <line x1="176" y1="608" x2="198" y2="608" class="rail rail-red" stroke-width="6"/>
-          <text x="206" y="613" class="legend-txt">Express 31 · 32</text>
+          <line x1="14" y1="568" x2="36" y2="568" class="rail rail-blue" stroke-width="6"/>
+          <text x="44" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
+          <line x1="176" y1="568" x2="198" y2="568" class="rail rail-red" stroke-width="6"/>
+          <text x="206" y="573" class="legend-txt">Express 31 · 32</text>
         </g>`;
 
       for (const s of drawn) {

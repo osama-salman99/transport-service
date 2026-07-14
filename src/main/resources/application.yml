@@ -22,14 +22,12 @@ transport:
   # "Towards Heuvelstad Station" is measured against this stop.
   station-code: "NL:S:11257"
   # Every stop is listed south to north, the way the corridor actually runs, so the
-  # order here is the order they appear on the schematic. Three routes leave Heuvelstad
+  # order here is the order they appear on the schematic. Two routes leave Heuvelstad
   # Station northbound and they are not one line:
   #   * the 21/22 spine   — Merelstraat, Lange Gracht, Kruidstraat, Weideweg,
   #                         Smidstraat, HMC, Hof van Heuvel, Bergveld.
   #   * the 24           — leaves the spine at Merelstraat and runs up the Buitenweg
   #                         (Wagenmakersstraat, Tuinstraat, Buitenweg) to Heuveldijk.
-  #   * the 23           — bypasses the centre west of it and rejoins the spine at HMC,
-  #                         calling only at Schildersweg on the way.
   # Whether a given bus is any use to you is decided by its journey's stop sequence,
   # never by this list — see JourneyRouteService.
   # Coordinates are the midpoint of the stop's two OpenStreetMap platform nodes.
@@ -56,9 +54,10 @@ transport:
       name: "Het Kloostererf"
       lat: 10.71854
       lon: 20.44577
-    # The 24, up the Buitenweg. Note drgl calls this last one "Buitenweg" while OSM
-    # calls the same stop "Schildersweg" — it is NOT Schildersweg, which is a
-    # different stop 400m west on the 23.
+    # The 24, up the Buitenweg. The last of them is the stop on the corner of the
+    # Schildersweg: drgl files it as plain "Buitenweg" and OSM as "Schildersweg".
+    # It is NOT the stop actually called "Schildersweg" (NL:S:74584), which
+    # is 400m west on the 23 and is not wanted here.
     - code: "NL:S:87427"
       name: "Wagenmakersstraat"
       lat: 10.62748
@@ -75,12 +74,8 @@ transport:
       name: "Smidstraat"
       lat: 10.79691
       lon: 20.24873
-    - code: "NL:S:74584"
-      name: "Schildersweg"
-      lat: 10.02463
-      lon: 20.92478
     - code: "NL:S:88419"
-      name: "Buitenweg"
+      name: "Buitenweg (Schildersweg)"
       lat: 10.39393
       lon: 20.87965
     - code: "NL:S:44546"
