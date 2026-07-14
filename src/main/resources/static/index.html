@@ -151,14 +151,27 @@
 
     .rail-blue { stroke: var(--bus-blue); }
     .rail-red  { stroke: var(--bus-red); }
-    .rail { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+    /* An SVG stroke is a tap target by default, which would punch dead stripes across
+       every row where a rail crosses it. The rails are scenery — let taps through. */
+    .rail {
+      fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
+      opacity: 0.9; pointer-events: none;
+    }
 
     .stn { cursor: pointer; }
     /* The browser's default focus ring lands on the whole <g> and paints a stray box
        across the diagram after every tap. Draw our own, and only for keyboard users. */
     .stn:focus { outline: none; }
     .stn:focus-visible .dot { stroke: var(--to); stroke-width: 5; }
-    .stn .hit { fill: transparent; }
+    /* The band is both the row's tap target and its selection highlight. It lives in
+       its own layer under the rails so a selected row tints the paper, not the buses,
+       and it stays clickable while invisible — hence a transparent fill, not none. */
+    .band {
+      fill: var(--to); fill-opacity: 0; cursor: pointer;
+      transition: fill-opacity 0.15s;
+    }
+    .band:active { fill-opacity: 0.07; }
+    .band.sel { fill-opacity: 0.12; }
     .stn .dot {
       fill: var(--surface);
       stroke: var(--text-soft);
@@ -175,8 +188,6 @@
 
     .stn.sel .dot { fill: var(--to); stroke: var(--to-deep); stroke-width: 4; }
     .stn.sel .lbl { fill: var(--text); font-weight: 800; }
-    .stn.sel .halo { fill: var(--to); opacity: 0.16; }
-    .halo { fill: transparent; opacity: 0; transition: opacity 0.15s; }
 
     .hub .dot { stroke-width: 4.5; }
     .hub .lbl { font-weight: 800; fill: var(--text); }
@@ -563,23 +574,41 @@
     const TO_STATION = 'TO_STATION';
     const AWAY = 'AWAY';
 
-    // A schematic, not a map: the nine corridor stops form one chain, with Het
-    // Kloostererf hanging off Weideweg where the Express buses leave the line.
+    // A schematic, not a map. Every stop owns one horizontal row, ordered south to
+    // north exactly as the corridor runs, and every label starts at the same x. That
+    // is what makes the whole width of a row a safe tap target: no two stops ever
+    // share a row, so a tap can only ever mean one stop.
+    //
+    // Four rails, drawn in the buses' own liveries (blue OP, red Express):
+    //   spine  21/22, Heuvelstad Station all the way up to Bergveld.
+    //   24     leaves the spine at Merelstraat and runs up the Buitenweg.
+    //   23     bypasses the centre to the west and rejoins the spine at the hospital.
+    //   express   the corner the Express buses cut, off the spine and past Het Kloostererf.
+    const LABEL_X = 172;
     const NODES = {
-      'NL:S:11257': { x: 150, y: 645, hub: true },  // Heuvelstad Station
-      'NL:S:92132': { x: 150, y: 574 },             // Merelstraat
-      'NL:S:32315': { x: 150, y: 503 },             // Lange Gracht
-      'NL:S:39871': { x: 150, y: 431 },             // Kruidstraat
-      'NL:S:25246': { x: 150, y: 360 },             // Weideweg
-      'NL:S:31802': { x: 62,  y: 408, branch: true },// Het Kloostererf
-      'NL:S:15171': { x: 150, y: 289 },             // Smidstraat
-      'NL:S:44546': { x: 150, y: 218 },             // Heuvels Medisch Centrum
-      'NL:S:48031': { x: 150, y: 146 },             // Hof van Heuvel
-      'NL:S:52681': { x: 150, y: 75,  hub: true },  // Bergveld Station
+      'NL:S:52681': { x: 112, y: 34,  hub: true }, // Bergveld Station
+      'NL:S:48031': { x: 112, y: 76  },            // Hof van Heuvel
+      'NL:S:44546': { x: 112, y: 118 },            // Heuvels Medisch Centrum
+      'NL:S:88419': { x: 72,  y: 160 },            // Buitenweg
+      'NL:S:74584': { x: 34,  y: 202 },            // Schildersweg
+      'NL:S:15171': { x: 112, y: 244 },            // Smidstraat
+      'NL:S:25246': { x: 112, y: 286 },            // Weideweg
+      'NL:S:44274': { x: 72,  y: 328 },            // Tuinstraat
+      'NL:S:87427': { x: 72,  y: 370 },            // Wagenmakersstraat
+      'NL:S:31802': { x: 144, y: 412 },            // Het Kloostererf
+      'NL:S:39871': { x: 112, y: 454 },            // Kruidstraat
+      'NL:S:32315': { x: 112, y: 496 },            // Lange Gracht
+      'NL:S:92132': { x: 112, y: 538 },            // Merelstraat
+      'NL:S:11257': { x: 112, y: 580, hub: true }, // Heuvelstad Station
     };
-    const SPINE = [
-      'NL:S:11257','NL:S:92132','NL:S:32315','NL:S:39871','NL:S:25246',
-      'NL:S:15171','NL:S:44546','NL:S:48031','NL:S:52681',
+    // Elbows are 45° so the diagram reads as a transit map rather than a scatter of
+    // lines. No two rails cross: the 23 slips west below Merelstraat and comes back
+    // in above Buitenweg, which is exactly what it does on the ground.
+    const RAILS = [
+      { cls: 'rail-blue', points: '112,580 112,34' },
+      { cls: 'rail-blue', points: '112,538 72,496 72,160' },
+      { cls: 'rail-blue', points: '112,580 84,552 34,552 34,118 112,118' },
+      { cls: 'rail-red',  points: '112,496 144,464 144,318 112,286' },
     ];
 
     const state = {
@@ -625,52 +654,46 @@
     // ── 1. Schematic network ─────────────────────────────────────────────────
     function drawNetwork() {
       const svg = $('net');
-      svg.setAttribute('viewBox', '0 0 440 700');
+      svg.setAttribute('viewBox', '0 0 380 620');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
-      const p = (c) => `${NODES[c].x},${NODES[c].y}`;
-      const spine = SPINE.map(p).join(' ');
-      const men = NODES['NL:S:31802'];
-      const veld = NODES['NL:S:25246'];
+      const drawn = state.stops.filter((s) => NODES[s.code]);
+      const isSel = (s) => state.selected.includes(s.code);
 
-      let html = `
-        <polyline class="rail rail-blue" points="${spine}"/>
-        <polyline class="rail rail-red" points="${veld.x},${veld.y} ${men.x},${men.y}"/>
+      // Three layers, bottom to top: the tap/selection bands, then the rails, then the
+      // stops. The row — not the dot — is the tap target, because the dot is far too
+      // small on a phone and a full-width band can't be ambiguous when a row holds
+      // exactly one stop. The band is aria-hidden; the group below is the real control.
+      let html = `<g class="bands">` + drawn.map((s) => `
+          <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
+                x="6" y="${NODES[s.code].y - 20}" width="368" height="40" rx="10"/>`).join('') + `</g>`;
+
+      html += RAILS
+        .map((r) => `<polyline class="rail ${r.cls}" points="${r.points}"/>`)
+        .join('') + `
         <g class="legend">
-          <line x1="16" y1="682" x2="44" y2="682" class="rail rail-blue" stroke-width="6"/>
-          <text x="52" y="687" class="legend-txt">21 · 22</text>
-          <line x1="122" y1="682" x2="150" y2="682" class="rail rail-red" stroke-width="6"/>
-          <text x="158" y="687" class="legend-txt">Express 31 · 32</text>
+          <line x1="14" y1="608" x2="36" y2="608" class="rail rail-blue" stroke-width="6"/>
+          <text x="44" y="613" class="legend-txt">21 · 23 · 24 · 22</text>
+          <line x1="176" y1="608" x2="198" y2="608" class="rail rail-red" stroke-width="6"/>
+          <text x="206" y="613" class="legend-txt">Express 31 · 32</text>
         </g>`;
 
-      for (const s of state.stops) {
+      for (const s of drawn) {
         const n = NODES[s.code];
-        if (!n) continue;
-        const sel = state.selected.includes(s.code);
-        const lx = n.branch ? n.x : n.x + 26;
-        const ly = n.branch ? n.y + 30 : n.y + 5;
-        const anchor = n.branch ? 'middle' : 'start';
-        // A generous invisible hit area: the dot alone is far too small to tap.
-        const hx = n.branch ? n.x - 70 : n.x - 22;
-        const hw = n.branch ? 140 : 280;
-        const hy = n.branch ? n.y - 22 : n.y - 24;
-        const hh = n.branch ? 66 : 48;
-
         html += `
-          <g class="stn ${sel ? 'sel' : ''} ${n.hub ? 'hub' : ''}" data-code="${esc(s.code)}"
-             role="button" tabindex="0" aria-pressed="${sel}" aria-label="${esc(s.name)}">
-            <rect class="hit" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="12"/>
-            <circle class="halo" cx="${n.x}" cy="${n.y}" r="20"/>
+          <g class="stn ${isSel(s) ? 'sel' : ''} ${n.hub ? 'hub' : ''}" data-code="${esc(s.code)}"
+             role="button" tabindex="0" aria-pressed="${isSel(s)}" aria-label="${esc(s.name)}">
             <circle class="dot" cx="${n.x}" cy="${n.y}" r="${n.hub ? 11 : 9}"/>
-            <text class="lbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(s.name)}</text>
+            <text class="lbl" x="${LABEL_X}" y="${n.y + 5}">${esc(s.name)}</text>
           </g>`;
       }
       svg.innerHTML = html;
 
-      svg.querySelectorAll('.stn').forEach((g) => {
-        const toggle = () => toggleStop(g.dataset.code);
-        g.addEventListener('click', toggle);
-        g.addEventListener('keydown', (e) => {
+      // Both the band and the stop itself carry the code, so either can be tapped.
+      svg.querySelectorAll('[data-code]').forEach((el) => {
+        const toggle = () => toggleStop(el.dataset.code);
+        el.addEventListener('click', toggle);
+        el.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
         });
       });
@@ -682,10 +705,11 @@
       if (i >= 0) state.selected.splice(i, 1);
       else state.selected.push(code);
 
-      const g = $('net').querySelector(`.stn[data-code="${CSS.escape(code)}"]`);
       const sel = state.selected.includes(code);
-      g.classList.toggle('sel', sel);
-      g.setAttribute('aria-pressed', String(sel));
+      $('net').querySelectorAll(`[data-code="${CSS.escape(code)}"]`).forEach((el) => {
+        el.classList.toggle('sel', sel);
+        if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(sel));
+      });
       refreshPick();
     }
 
