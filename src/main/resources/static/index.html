@@ -354,6 +354,22 @@
       text-overflow: ellipsis;
     }
 
+    /* Which platform to stand on. Only Heuvelstad Station reports one, so this chip
+       only shows up on buses leaving from there. */
+    .perron {
+      flex: none;
+      margin-left: auto; /* park the chips in a tidy right-hand column */
+      font-size: 0.72rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      padding: 0.16rem 0.42rem;
+      border-radius: 6px;
+      color: var(--livery, var(--bus-blue));
+      border: 1.5px solid var(--livery, var(--bus-blue));
+      white-space: nowrap;
+    }
+
     .dep-sub {
       display: block;
       margin-top: 0.15rem;
@@ -795,6 +811,7 @@
           <span class="dep-mid">
             <span class="dep-stop">
               ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
+              ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
             <span class="dep-sub">${when} · ${esc(d.destination)}</span>
           </span>

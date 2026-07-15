@@ -172,7 +172,8 @@ public class OvapiService {
                         scheduled,
                         scheduled.plusMinutes(parseDelay(timeText)),
                         item.select(".ott-linecode").text().trim(),
-                        item.select(".ott-destination").text().trim()
+                        item.select(".ott-destination").text().trim(),
+                        item.select(".ott-platform").text().trim()
                 ));
             }
         } catch (Exception e) {
@@ -226,6 +227,7 @@ public class OvapiService {
                 j.delayMinutes(),
                 j.lineNumber(),
                 j.destination(),
+                j.platform(),
                 props.liveryOf(j.lineNumber()),
                 (int) Duration.between(now, j.expectedTime()).toMinutes(),
                 j.journeyId(),
@@ -239,7 +241,8 @@ public class OvapiService {
             ZonedDateTime scheduledTime,
             ZonedDateTime expectedTime,
             String lineNumber,
-            String destination
+            String destination,
+            String platform
     ) {
         int delayMinutes() {
             return (int) Duration.between(scheduledTime, expectedTime).toMinutes();
