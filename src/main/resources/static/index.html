@@ -602,11 +602,12 @@
     // The 23 gets no rail of its own: it reaches the hospital by a western bypass with
     // no stop on it that we care about, so drawing it would be a line to nowhere.
     // The spine (21/22) runs straight up the middle; the 24 branches off to the left and
-    // the Express bulges to the right. A stop's label sits on the same side as its own dot —
-    // left-branch names to the left, spine and right-bulge names to the right — so a name
-    // is always beside its dot instead of stranded in a far column. The names are long
-    // (~190px both sides), which is why the viewBox is wide; see drawNetwork.
-    const SPINE_X = 246, LEFT_X = 206, RIGHT_X = 278, LABEL_GAP = 16;
+    // the Express bulges to the right. A stop's label sits on the same side as its own dot:
+    // left-branch names read leftward, everything else reads rightward. The right-hand
+    // names share one column (RIGHT_COL) placed clear of the Express bulge, so a label never
+    // crosses a rail. The names are long (~190px a side), hence the wide viewBox — see
+    // drawNetwork.
+    const SPINE_X = 246, LEFT_X = 206, RIGHT_X = 278, LABEL_GAP = 16, RIGHT_COL = 296;
     const NODES = {
       'NL:S:52681': { x: SPINE_X, y: 34,  hub: true }, // Bergveld Station
       'NL:S:48031': { x: SPINE_X, y: 76  },            // Hof van Heuvel
@@ -673,7 +674,7 @@
     // ── 1. Schematic network ─────────────────────────────────────────────────
     function drawNetwork() {
       const svg = $('net');
-      svg.setAttribute('viewBox', '0 0 460 580');
+      svg.setAttribute('viewBox', '0 0 480 580');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
       const drawn = state.stops.filter((s) => NODES[s.code]);
@@ -685,16 +686,16 @@
       // exactly one stop. The band is aria-hidden; the group below is the real control.
       let html = `<g class="bands">` + drawn.map((s) => `
           <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
-                x="6" y="${NODES[s.code].y - 20}" width="448" height="40" rx="10"/>`).join('') + `</g>`;
+                x="6" y="${NODES[s.code].y - 20}" width="468" height="40" rx="10"/>`).join('') + `</g>`;
 
       html += RAILS
         .map((r) => `<polyline class="rail ${r.cls}" points="${r.points}"/>`)
         .join('') + `
         <g class="legend">
-          <line x1="34" y1="568" x2="58" y2="568" class="rail rail-blue" stroke-width="6"/>
-          <text x="66" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
-          <line x1="252" y1="568" x2="276" y2="568" class="rail rail-red" stroke-width="6"/>
-          <text x="284" y="573" class="legend-txt">Express 31 · 32</text>
+          <line x1="48" y1="568" x2="72" y2="568" class="rail rail-blue" stroke-width="6"/>
+          <text x="80" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
+          <line x1="278" y1="568" x2="302" y2="568" class="rail rail-red" stroke-width="6"/>
+          <text x="310" y="573" class="legend-txt">Express 31 · 32</text>
         </g>`;
 
       for (const s of drawn) {
@@ -702,7 +703,7 @@
         // Label on the dot's own side: left-branch stops read leftward, everything on the
         // spine or the right bulge reads rightward.
         const left = n.x < SPINE_X;
-        const lx = left ? n.x - LABEL_GAP : n.x + LABEL_GAP;
+        const lx = left ? n.x - LABEL_GAP : RIGHT_COL;
         html += `
           <g class="stn ${isSel(s) ? 'sel' : ''} ${n.hub ? 'hub' : ''}" data-code="${esc(s.code)}"
              role="button" tabindex="0" aria-pressed="${isSel(s)}" aria-label="${esc(s.name)}">
