@@ -73,18 +73,32 @@
       overflow: hidden;
     }
 
+    /* Screens are always laid out (never display:none) and hidden with visibility/opacity.
+       Toggling display:none is what broke the enter animation on iOS after the first run,
+       so it's gone. The incoming screen is parked at its start offset by .entering (no
+       transition), then flipped to .on which transitions it home — a plain CSS transition,
+       which re-fires reliably on every browser. Direction is set via --enter-x in show();
+       prefers-reduced-motion is handled by the block near the end of this stylesheet. */
     .screen {
       position: fixed;
       inset: 0;
-      display: none;
+      display: flex;
       flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
     }
-
-    /* The incoming screen's enter animation is played from show() via the Web Animations
-       API rather than a CSS class: a class-driven @keyframes doesn't reliably re-fire on
-       iOS once the element has been display:none'd, so the effect died after the first
-       run. show() also honours prefers-reduced-motion. */
-    .screen.on { display: flex; }
+    .screen.entering {
+      visibility: visible;
+      opacity: 0;
+      transform: translateX(var(--enter-x, 0));
+      transition: none;
+    }
+    .screen.on {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+      transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
 
     /* ── Top bar ── */
     .bar {
@@ -690,19 +704,20 @@
       state.screen = screen;
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
         const el = $(id);
-        const on = key === screen;
-        el.classList.toggle('on', on);
-        // Play the enter animation imperatively so it re-fires every time — a class-based
-        // @keyframes won't restart on iOS once the screen has been display:none'd. Force a
-        // reflow first (offsetWidth) so Safari has actually committed display:flex before
-        // animate() runs; otherwise it silently no-ops on an element it still thinks is hidden.
-        if (on && step !== 0 && !reduceMotion.matches) {
+        if (key !== screen) { el.classList.remove('on', 'entering'); continue; }
+        if (step === 0 || reduceMotion.matches) {
+          el.classList.remove('entering');
+          el.classList.add('on');
+        } else {
+          // Enter pattern: park at the start offset with transitions off, commit it with a
+          // reflow, then flip to .on so the CSS transition runs. Forward comes in from the
+          // right, back from the left.
+          el.style.setProperty('--enter-x', step > 0 ? '14px' : '-14px');
+          el.classList.remove('on');
+          el.classList.add('entering');
           void el.offsetWidth;
-          el.animate(
-            [{ opacity: 0, transform: `translateX(${step > 0 ? 14 : -14}px)` },
-             { opacity: 1, transform: 'none' }],
-            { duration: 360, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' }
-          );
+          el.classList.remove('entering');
+          el.classList.add('on');
         }
       }
       if (screen !== 'board') setVehiclePolling(false);
