@@ -671,6 +671,16 @@
       if (screen !== 'board') setVehiclePolling(false);
     }
 
+    // Returning to the map always starts a clean pick — no stop stays checked, whenever
+    // the map is opened, from either back button or first load. Both back buttons land
+    // here, so the board's back goes straight home rather than to the direction screen.
+    function goHome() {
+      state.selected = [];
+      state.direction = TO_STATION;
+      drawNetwork();  // rebuilds the network with nothing selected
+      show('map');
+    }
+
     // ── 1. Schematic network ─────────────────────────────────────────────────
     function drawNetwork() {
       const svg = $('net');
@@ -756,7 +766,7 @@
     });
 
     // ── 2. Direction ─────────────────────────────────────────────────────────
-    $('back-map').addEventListener('click', () => show('map'));
+    $('back-map').addEventListener('click', goHome);
 
     function chooseDirection(dir) {
       state.direction = dir;
@@ -784,7 +794,7 @@
       chooseDirection(state.direction === TO_STATION ? AWAY : TO_STATION);
     });
 
-    $('back-dir').addEventListener('click', () => show('dir'));
+    $('back-dir').addEventListener('click', goHome);
 
     // ── 3. Board ─────────────────────────────────────────────────────────────
     const elapsedMin = () =>
