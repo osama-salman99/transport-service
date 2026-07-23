@@ -80,7 +80,18 @@
       flex-direction: column;
     }
 
-    .screen.on { display: flex; }
+    /* Subtle enter: the incoming screen fades and eases a few px sideways — in from the
+       right going forward (map→dir→board), from the left on the way back — see show().
+       The outgoing screen just leaves; the quick fade covers it. Killed under
+       prefers-reduced-motion by the block near the end of this stylesheet. */
+    .screen.on {
+      display: flex;
+      animation: screenIn 0.22s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+    @keyframes screenIn {
+      from { opacity: 0; transform: translateX(var(--enter-x, 0)); }
+      to   { opacity: 1; transform: none; }
+    }
 
     /* ── Top bar ── */
     .bar {
@@ -677,10 +688,16 @@
     // with nothing chosen, so the app never opens showing yesterday's trip.
 
     // ── Screens ──────────────────────────────────────────────────────────────
+    const SCREEN_ORDER = { map: 0, dir: 1, board: 2 };
     function show(screen) {
+      // Which way is this move? Forward (deeper) enters from the right, back from the left;
+      // a same-screen refresh (e.g. flipping direction on the board) enters from neither.
+      const step = SCREEN_ORDER[screen] - SCREEN_ORDER[state.screen];
       state.screen = screen;
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
-        $(id).classList.toggle('on', key === screen);
+        const el = $(id);
+        if (key === screen) el.style.setProperty('--enter-x', step > 0 ? '12px' : step < 0 ? '-12px' : '0px');
+        el.classList.toggle('on', key === screen);
       }
       if (screen !== 'board') setVehiclePolling(false);
     }
