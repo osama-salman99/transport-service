@@ -1,5 +1,9 @@
 server:
   port: 8140
+  # Bind loopback only: the service sits behind Caddy on 127.0.0.1 and is
+  # health-checked over localhost, so it never needs a public interface. ufw
+  # already blocks the port from outside, this is the matching defence in depth.
+  address: 127.0.0.1
 
 management:
   endpoints:
