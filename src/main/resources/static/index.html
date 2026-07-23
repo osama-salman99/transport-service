@@ -601,28 +601,33 @@
     //   express   the corner the Express buses cut, off the spine and past Het Kloostererf.
     // The 23 gets no rail of its own: it reaches the hospital by a western bypass with
     // no stop on it that we care about, so drawing it would be a line to nowhere.
-    const LABEL_X = 140;
+    // The spine (21/22) runs straight up the middle; the 24 branches off to the left and
+    // the Express bulges to the right. A stop's label sits on the same side as its own dot —
+    // left-branch names to the left, spine and right-bulge names to the right — so a name
+    // is always beside its dot instead of stranded in a far column. The names are long
+    // (~190px both sides), which is why the viewBox is wide; see drawNetwork.
+    const SPINE_X = 246, LEFT_X = 206, RIGHT_X = 278, LABEL_GAP = 16;
     const NODES = {
-      'NL:S:52681': { x: 80,  y: 34,  hub: true }, // Bergveld Station
-      'NL:S:48031': { x: 80,  y: 76  },            // Hof van Heuvel
-      'NL:S:44546': { x: 80,  y: 118 },            // Heuvels Medisch Centrum
-      'NL:S:88419': { x: 40,  y: 160 },            // Buitenweg (Schildersweg)
-      'NL:S:15171': { x: 80,  y: 202 },            // Smidstraat
-      'NL:S:25246': { x: 80,  y: 244 },            // Weideweg
-      'NL:S:44274': { x: 40,  y: 286 },            // Tuinstraat
-      'NL:S:87427': { x: 40,  y: 328 },            // Wagenmakersstraat
-      'NL:S:31802': { x: 112, y: 370 },            // Het Kloostererf
-      'NL:S:39871': { x: 80,  y: 412 },            // Kruidstraat
-      'NL:S:32315': { x: 80,  y: 454 },            // Lange Gracht
-      'NL:S:92132': { x: 80,  y: 496 },            // Merelstraat
-      'NL:S:11257': { x: 80,  y: 538, hub: true }, // Heuvelstad Station
+      'NL:S:52681': { x: SPINE_X, y: 34,  hub: true }, // Bergveld Station
+      'NL:S:48031': { x: SPINE_X, y: 76  },            // Hof van Heuvel
+      'NL:S:44546': { x: SPINE_X, y: 118 },            // Heuvels Medisch Centrum
+      'NL:S:88419': { x: LEFT_X,  y: 160 },            // Buitenweg (Schildersweg)
+      'NL:S:15171': { x: SPINE_X, y: 202 },            // Smidstraat
+      'NL:S:25246': { x: SPINE_X, y: 244 },            // Weideweg
+      'NL:S:44274': { x: LEFT_X,  y: 286 },            // Tuinstraat
+      'NL:S:87427': { x: LEFT_X,  y: 328 },            // Wagenmakersstraat
+      'NL:S:31802': { x: RIGHT_X, y: 370 },            // Het Kloostererf
+      'NL:S:39871': { x: SPINE_X, y: 412 },            // Kruidstraat
+      'NL:S:32315': { x: SPINE_X, y: 454 },            // Lange Gracht
+      'NL:S:92132': { x: SPINE_X, y: 496 },            // Merelstraat
+      'NL:S:11257': { x: SPINE_X, y: 538, hub: true }, // Heuvelstad Station
     };
     // Elbows are 45° so the diagram reads as a transit map rather than a scatter of
     // lines, and no two rails cross.
     const RAILS = [
-      { cls: 'rail-blue', points: '80,538 80,34' },
-      { cls: 'rail-blue', points: '80,496 40,454 40,160' },
-      { cls: 'rail-red',  points: '80,454 112,422 112,276 80,244' },
+      { cls: 'rail-blue', points: '246,538 246,34' },
+      { cls: 'rail-blue', points: '246,496 206,456 206,160' },
+      { cls: 'rail-red',  points: '246,454 278,422 278,276 246,244' },
     ];
 
     const state = {
@@ -668,7 +673,7 @@
     // ── 1. Schematic network ─────────────────────────────────────────────────
     function drawNetwork() {
       const svg = $('net');
-      svg.setAttribute('viewBox', '0 0 360 580');
+      svg.setAttribute('viewBox', '0 0 460 580');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
       const drawn = state.stops.filter((s) => NODES[s.code]);
@@ -680,25 +685,29 @@
       // exactly one stop. The band is aria-hidden; the group below is the real control.
       let html = `<g class="bands">` + drawn.map((s) => `
           <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
-                x="6" y="${NODES[s.code].y - 20}" width="348" height="40" rx="10"/>`).join('') + `</g>`;
+                x="6" y="${NODES[s.code].y - 20}" width="448" height="40" rx="10"/>`).join('') + `</g>`;
 
       html += RAILS
         .map((r) => `<polyline class="rail ${r.cls}" points="${r.points}"/>`)
         .join('') + `
         <g class="legend">
-          <line x1="14" y1="568" x2="36" y2="568" class="rail rail-blue" stroke-width="6"/>
-          <text x="44" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
-          <line x1="176" y1="568" x2="198" y2="568" class="rail rail-red" stroke-width="6"/>
-          <text x="206" y="573" class="legend-txt">Express 31 · 32</text>
+          <line x1="34" y1="568" x2="58" y2="568" class="rail rail-blue" stroke-width="6"/>
+          <text x="66" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
+          <line x1="252" y1="568" x2="276" y2="568" class="rail rail-red" stroke-width="6"/>
+          <text x="284" y="573" class="legend-txt">Express 31 · 32</text>
         </g>`;
 
       for (const s of drawn) {
         const n = NODES[s.code];
+        // Label on the dot's own side: left-branch stops read leftward, everything on the
+        // spine or the right bulge reads rightward.
+        const left = n.x < SPINE_X;
+        const lx = left ? n.x - LABEL_GAP : n.x + LABEL_GAP;
         html += `
           <g class="stn ${isSel(s) ? 'sel' : ''} ${n.hub ? 'hub' : ''}" data-code="${esc(s.code)}"
              role="button" tabindex="0" aria-pressed="${isSel(s)}" aria-label="${esc(s.name)}">
             <circle class="dot" cx="${n.x}" cy="${n.y}" r="${n.hub ? 11 : 9}"/>
-            <text class="lbl" x="${LABEL_X}" y="${n.y + 5}">${esc(s.name)}</text>
+            <text class="lbl" x="${lx}" y="${n.y + 5}" text-anchor="${left ? 'end' : 'start'}">${esc(s.name)}</text>
           </g>`;
       }
       svg.innerHTML = html;
