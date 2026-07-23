@@ -693,8 +693,11 @@
         const on = key === screen;
         el.classList.toggle('on', on);
         // Play the enter animation imperatively so it re-fires every time — a class-based
-        // @keyframes won't restart on iOS once the screen has been display:none'd.
+        // @keyframes won't restart on iOS once the screen has been display:none'd. Force a
+        // reflow first (offsetWidth) so Safari has actually committed display:flex before
+        // animate() runs; otherwise it silently no-ops on an element it still thinks is hidden.
         if (on && step !== 0 && !reduceMotion.matches) {
+          void el.offsetWidth;
           el.animate(
             [{ opacity: 0, transform: `translateX(${step > 0 ? 14 : -14}px)` },
              { opacity: 1, transform: 'none' }],
