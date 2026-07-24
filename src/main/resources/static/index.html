@@ -73,19 +73,11 @@
       overflow: hidden;
     }
 
-    /* Screen switching, built to survive iOS's fixed-layer snapshot bug.
-       The trap: iOS caches the rendered layer of a `position:fixed` element and reuses the
-       snapshot, so a transition ON a fixed element (or anything inside its layer) animates
-       once and then goes dead. v34 slid an inner wrapper but left it inside a fixed .screen —
-       so it was still part of the frozen snapshot. Fix here: NOTHING that animates is fixed.
-         • #viewport is the only fixed element and it never animates (no opacity/transform
-           change) — so its snapshot is irrelevant.
-         • .screen is position:absolute inside it and only fades (opacity).
-         • .screen-inner does the slide and is pinned to its OWN persistent GPU layer
-           (will-change + a translate3d that is present in BOTH states, never `none`), so iOS
-           can't fold it into #viewport's snapshot and can't tear the layer down between navs
-           and rebuild it stale. That layer repaints on every navigation.
-       No display:none / visibility / rAF "arming" — each broke on iOS.
+    /* The three screens stack and switch on a single .on class toggle. To stay clear of the
+       iOS bug where a transition on a position:fixed element animates once then freezes, the
+       only fixed element (#viewport) never animates; .screen is absolute inside it and just
+       fades, and .screen-inner does the slide on its own GPU layer (will-change + a translate3d
+       kept in both states so the layer is never torn down). No display:none / visibility toggle.
        prefers-reduced-motion (block near the end) disables both fade and slide. */
     #viewport {
       position: fixed;
@@ -314,12 +306,18 @@
     }
 
     /* ── 3. Board ── */
+    /* List and live map are stacked inside #board-body and crossfade+slide on the toggle
+       (rules in the Live map section). Both are position:absolute — neither is display:none —
+       so the switch animates every time, both directions. */
     #board-scroll {
-      flex: 1;
-      min-height: 0;
+      position: absolute;
+      inset: 0;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       padding: 0 0.85rem calc(env(safe-area-inset-bottom) + 1rem);
+      opacity: 1;
+      transform: none;
+      transition: opacity 0.28s ease, transform 0.28s ease;
     }
 
     .dirpill {
@@ -498,7 +496,22 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ── Live map ── */
-    #livemap { flex: 1; min-height: 0; }
+    /* Board content area: list + map stacked, crossfading on the toggle. */
+    #board-body { position: relative; flex: 1; min-height: 0; }
+    #livemap {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    /* .show-map flips which view is live. The hidden view sits 8px lower, so the incoming
+       one slides up as it fades in — every toggle, both ways. Opacity crossfade on absolute
+       (non-fixed) boxes, no display:none, so iOS animates it reliably (unlike the old
+       instant hidden/display swap, which only ever "moved" via the map's one-time fitBounds). */
+    #board-body.show-map #board-scroll { opacity: 0; pointer-events: none; transform: translateY(8px); }
+    #board-body.show-map #livemap { opacity: 1; pointer-events: auto; transform: none; }
     #map-el { width: 100%; height: 100%; background: var(--surface); }
 
     .maploading {
@@ -611,6 +624,7 @@
       <div class="clock"><span class="pulse" id="pulse3"></span><span id="clock3">--:--</span></div>
     </div>
 
+    <div id="board-body">
     <div id="board-scroll">
       <button class="dirpill to" id="dirpill">
         <span id="dirpill-txt">Naar Heuvelstad Station</span>
@@ -620,7 +634,8 @@
       <p class="status" id="status"></p>
     </div>
 
-    <div id="livemap" hidden><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+    <div id="livemap"><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+    </div>
     </div>
   </section>
 
@@ -724,17 +739,15 @@
     // with nothing chosen, so the app never opens showing yesterday's trip.
 
     // ── Screens ──────────────────────────────────────────────────────────────
-    // Bump on every deploy: shows in the ?debug badge so we can confirm the phone is
-    // actually running the latest build and not a stale in-memory tab.
-    const BUILD = 'v37';
+    // Bump on every deploy: shown in the ?debug badge to confirm the phone is on the latest
+    // build and not a stale in-memory tab (a recurring gotcha on iOS).
+    const BUILD = 'v38';
     const DEBUG = location.search.includes('debug');
-    let dbgNav = () => {};  // replaced by the ?debug block below
 
     function show(screen) {
-      // One class toggle, nothing else — the crossfade is a plain always-on CSS transition
-      // (see the .screen rules). No arming, no rAF, no visibility juggling, so it can't fire
-      // only once. Same-screen calls (e.g. flipping direction on the board) are a no-op.
-      dbgNav(screen);
+      // One class toggle per screen; the slide+fade is a plain always-on CSS transition
+      // (see the .screen rules). Same-screen calls (e.g. flipping direction on the board)
+      // are a no-op.
       state.screen = screen;
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
         $(id).classList.toggle('on', key === screen);
@@ -742,78 +755,13 @@
       if (screen !== 'board') setVehiclePolling(false);
     }
 
-    // ── ?debug readout + device telemetry ─────────────────────────────────────
-    // The iOS compositor fault can't be reproduced on the Linux WebKit available here (it
-    // paints every frame fine — proven), so ?debug turns the real device into the probe.
-    // For every navigation it rAF-samples the incoming inner's on-screen position (rect.left)
-    // AND its computed transform for ~550ms, plus the transitionrun/END events, and POSTs the
-    // trace to /api/anim-debug. That distinguishes the failure modes without guessing:
-    //   • rect.left eases 22→0 but you see no motion  → compositor paint-freeze
-    //   • rect.left jumps straight to 0               → the transition isn't re-triggering
-    //   • very few frames                             → rAF throttled / tab backgrounded
-    //   • wrong build tag                             → stale cached page
+    // ?debug pins a small build tag in the corner, so a stale cached page is obvious on device.
     if (DEBUG) {
       const badge = document.createElement('div');
       badge.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;background:rgba(0,0,0,.85);'
-        + 'color:#4ade80;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:6px;'
-        + 'max-width:72vw;pointer-events:none;white-space:pre-wrap;box-shadow:0 2px 8px rgba(0,0,0,.4);';
+        + 'color:#4ade80;font:11px ui-monospace,monospace;padding:5px 8px;border-radius:6px;pointer-events:none;';
+      badge.textContent = `BUILD ${BUILD}`;
       document.body.appendChild(badge);
-      const lines = [];
-      let navN = 0;
-      const isChrome = /CriOS/.test(navigator.userAgent);
-      const render = () => {
-        badge.textContent = `BUILD ${BUILD}  ${isChrome ? 'CriOS' : 'other'}\n` + lines.slice(-8).join('\n');
-      };
-
-      const beam = (payload) => {
-        try {
-          fetch('/api/anim-debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload), keepalive: true });
-        } catch (e) { /* best-effort */ }
-      };
-      beam({ phase: 'load', build: BUILD, ua: navigator.userAgent,
-        dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight });
-
-      // Transition events, buffered per navigation.
-      let evBuf = [];
-      for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
-        const el = document.getElementById(id);
-        for (const [t, where] of [[el, 'screen'], [el.querySelector('.screen-inner'), 'inner']].filter((x) => x[0])) {
-          t.addEventListener('transitionrun', (e) => { evBuf.push(`${key}.${where} RUN ${e.propertyName}`); lines.push(`  ${key} RUN ${e.propertyName}`); render(); });
-          t.addEventListener('transitionend', (e) => { evBuf.push(`${key}.${where} END ${e.propertyName}`); lines.push(`  ${key} END ${e.propertyName}`); render(); });
-        }
-      }
-
-      const txE = (inner) => {
-        const m = getComputedStyle(inner).transform;
-        if (!m || m === 'none') return 0;
-        const n = m.match(/matrix.*\(([^)]+)\)/);
-        return n ? +n[1].split(',')[4] : 0;   // translateX from the matrix
-      };
-
-      dbgNav = (screen) => {
-        navN++; const n = navN;
-        lines.push(`nav#${n} → ${screen}`); render();
-        evBuf = [];
-        const inner = document.querySelector(`#s-${screen} .screen-inner`);
-        if (!inner) return;
-        const samples = []; const t0 = performance.now();
-        const step = () => {
-          const now = performance.now() - t0;
-          samples.push([Math.round(now), +inner.getBoundingClientRect().left.toFixed(1), +txE(inner).toFixed(1)]);
-          if (now < 550) requestAnimationFrame(step);
-          else {
-            const lefts = samples.map((s) => s[1]);
-            const peak = Math.max(...lefts), end = lefts[lefts.length - 1];
-            beam({ phase: 'nav', n, screen, build: BUILD, frames: samples.length,
-              peakLeft: +peak.toFixed(1), endLeft: +end.toFixed(1), distinct: new Set(lefts).size,
-              samples, events: evBuf.slice() });
-            lines.push(`  sent ${samples.length}f peak=${peak.toFixed(0)} end=${end.toFixed(0)}`); render();
-          }
-        };
-        requestAnimationFrame(step);
-      };
-      render();
     }
 
     // Returning to the map always starts a clean pick — no stop stays checked, whenever
@@ -1251,8 +1199,7 @@
 
     $('toggle-map').addEventListener('click', async () => {
       state.mapOpen = !state.mapOpen;
-      $('livemap').hidden = !state.mapOpen;
-      $('board-scroll').style.display = state.mapOpen ? 'none' : 'block';
+      $('board-body').classList.toggle('show-map', state.mapOpen);
       $('toggle-map').setAttribute('aria-label', state.mapOpen ? 'Terug naar lijst' : 'Live kaart');
       $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
         ? '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'
