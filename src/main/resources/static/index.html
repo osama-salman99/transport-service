@@ -73,28 +73,26 @@
       overflow: hidden;
     }
 
-    /* All three screens stay stacked (position:fixed, same box) the whole time. Only one
-       carries .on; switching is a single class toggle and the crossfade is an always-on
-       CSS transition. There is deliberately NO display:none, NO visibility toggle and NO
-       "arming" step (parking a start state, then flipping) — every one of those made the
-       animation fire only on the FIRST navigation on iOS Safari and then go dead. With
-       nothing set up per-navigation, there's nothing that can get stuck. Screens rest
-       hidden (opacity 0, nudged 14px) and .on interpolates them in. prefers-reduced-motion
-       (block near the end of this stylesheet) disables the transition. */
+    /* All three screens stay stacked (position:fixed, same box); only one carries .on and
+       switching is a single class toggle, with the crossfade an always-on CSS transition.
+       Deliberately a PURE OPACITY fade — no transform. A transform on a position:fixed
+       element makes iOS Safari cache a layer snapshot and reuse it, so the animation plays
+       once and then the stale snapshot is served on every later navigation ("first click
+       works, the rest don't"). Opacity alone gives iOS nothing to snapshot-cache. Also no
+       display:none / no visibility toggle / no per-navigation "arming" — each of those
+       broke the same way. prefers-reduced-motion (block near the end) disables it. */
     .screen {
       position: fixed;
       inset: 0;
       display: flex;
       flex-direction: column;
       opacity: 0;
-      transform: translateX(14px);
       pointer-events: none;
       z-index: 0;
-      transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+      transition: opacity 0.34s ease;
     }
     .screen.on {
       opacity: 1;
-      transform: none;
       pointer-events: auto;
       z-index: 1;
     }
