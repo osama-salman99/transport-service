@@ -74,28 +74,36 @@
     }
 
     /* All three screens stay stacked (position:fixed, same box); only one carries .on and
-       switching is a single class toggle, with the crossfade an always-on CSS transition.
-       Deliberately a PURE OPACITY fade — no transform. A transform on a position:fixed
-       element makes iOS Safari cache a layer snapshot and reuse it, so the animation plays
-       once and then the stale snapshot is served on every later navigation ("first click
-       works, the rest don't"). Opacity alone gives iOS nothing to snapshot-cache. Also no
-       display:none / no visibility toggle / no per-navigation "arming" — each of those
-       broke the same way. prefers-reduced-motion (block near the end) disables it. */
+       switching is a single class toggle. The FIXED element itself only fades (opacity) —
+       never transform it, because a transform on a position:fixed element makes iOS cache a
+       layer snapshot and reuse it (animates once, then dead). The visible slide rides on an
+       inner, non-fixed wrapper instead, which iOS animates reliably every time. So: outer
+       fades, inner slides. No display:none / no visibility toggle / no "arming" step — each
+       of those broke on iOS. prefers-reduced-motion (block near the end) disables both. */
     .screen {
       position: fixed;
       inset: 0;
       display: flex;
-      flex-direction: column;
       opacity: 0;
       pointer-events: none;
       z-index: 0;
-      transition: opacity 0.34s ease;
+      transition: opacity 0.3s ease;
     }
     .screen.on {
       opacity: 1;
       pointer-events: auto;
       z-index: 1;
     }
+    .screen-inner {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      transform: translateX(22px);
+      transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+    .screen.on .screen-inner { transform: none; }
 
     /* ── Top bar ── */
     .bar {
@@ -532,6 +540,7 @@
 
   <!-- ── 1. Pick stops on the schematic network ───────────────────────────── -->
   <section class="screen on" id="s-map">
+    <div class="screen-inner">
     <div class="bar">
       <h1>Kies je haltes<span class="sub" id="pickcount">Tik op een halte</span></h1>
       <div class="clock"><span class="pulse" id="pulse1"></span><span id="clock1">--:--</span></div>
@@ -540,10 +549,12 @@
     <div class="cta-wrap">
       <button class="cta" id="go-dir" disabled>Kies een halte</button>
     </div>
+    </div>
   </section>
 
   <!-- ── 2. Which way are you going? ──────────────────────────────────────── -->
   <section class="screen" id="s-dir">
+    <div class="screen-inner">
     <div class="bar">
       <button class="iconbtn" id="back-map" aria-label="Terug">←</button>
       <h1>Welke kant op?<span class="sub" id="dir-stops"></span></h1>
@@ -566,10 +577,12 @@
         <span class="small">Richting het centrum<br>en het treinstation</span>
       </button>
     </div>
+    </div>
   </section>
 
   <!-- ── 3. Departures ────────────────────────────────────────────────────── -->
   <section class="screen" id="s-board">
+    <div class="screen-inner">
     <div class="bar">
       <button class="iconbtn" id="back-dir" aria-label="Terug">←</button>
       <h1 id="board-title">Vertrektijden<span class="sub" id="board-stops"></span></h1>
@@ -591,6 +604,7 @@
     </div>
 
     <div id="livemap" hidden><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+    </div>
   </section>
 
   <script>
@@ -694,7 +708,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shows in the ?debug badge so we can confirm the phone is
     // actually running the latest build and not a stale in-memory tab.
-    const BUILD = 'v33';
+    const BUILD = 'v34';
     const DEBUG = location.search.includes('debug');
     let dbgNav = () => {};  // replaced by the ?debug block below
 
@@ -730,9 +744,11 @@
       dbgNav = (screen) => { navN++; lines.push(`nav#${navN} → ${screen}`); render(); };
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
         const el = document.getElementById(id);
-        el.addEventListener('transitionrun', () => { lines.push(`  ${key} RUN`); render(); });
-        el.addEventListener('transitionend', () => { lines.push(`  ${key} END`); render(); });
-        el.addEventListener('transitioncancel', () => { lines.push(`  ${key} CANCEL`); render(); });
+        // The outer .screen fades (opacity); the inner .screen-inner slides (transform).
+        for (const t of [el, el.querySelector('.screen-inner')].filter(Boolean)) {
+          t.addEventListener('transitionrun', (e) => { lines.push(`  ${key} RUN ${e.propertyName}`); render(); });
+          t.addEventListener('transitionend', (e) => { lines.push(`  ${key} END ${e.propertyName}`); render(); });
+        }
       }
       render();
     }
