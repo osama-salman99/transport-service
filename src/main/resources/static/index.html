@@ -73,15 +73,27 @@
       overflow: hidden;
     }
 
-    /* All three screens stay stacked (position:fixed, same box); only one carries .on and
-       switching is a single class toggle. The FIXED element itself only fades (opacity) —
-       never transform it, because a transform on a position:fixed element makes iOS cache a
-       layer snapshot and reuse it (animates once, then dead). The visible slide rides on an
-       inner, non-fixed wrapper instead, which iOS animates reliably every time. So: outer
-       fades, inner slides. No display:none / no visibility toggle / no "arming" step — each
-       of those broke on iOS. prefers-reduced-motion (block near the end) disables both. */
-    .screen {
+    /* Screen switching, built to survive iOS's fixed-layer snapshot bug.
+       The trap: iOS caches the rendered layer of a `position:fixed` element and reuses the
+       snapshot, so a transition ON a fixed element (or anything inside its layer) animates
+       once and then goes dead. v34 slid an inner wrapper but left it inside a fixed .screen —
+       so it was still part of the frozen snapshot. Fix here: NOTHING that animates is fixed.
+         • #viewport is the only fixed element and it never animates (no opacity/transform
+           change) — so its snapshot is irrelevant.
+         • .screen is position:absolute inside it and only fades (opacity).
+         • .screen-inner does the slide and is pinned to its OWN persistent GPU layer
+           (will-change + a translate3d that is present in BOTH states, never `none`), so iOS
+           can't fold it into #viewport's snapshot and can't tear the layer down between navs
+           and rebuild it stale. That layer repaints on every navigation.
+       No display:none / visibility / rAF "arming" — each broke on iOS.
+       prefers-reduced-motion (block near the end) disables both fade and slide. */
+    #viewport {
       position: fixed;
+      inset: 0;
+      overflow: hidden;
+    }
+    .screen {
+      position: absolute;
       inset: 0;
       display: flex;
       opacity: 0;
@@ -100,10 +112,13 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
-      transform: translateX(22px);
+      transform: translate3d(22px, 0, 0);
+      will-change: transform;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
       transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
     }
-    .screen.on .screen-inner { transform: none; }
+    .screen.on .screen-inner { transform: translate3d(0, 0, 0); }
 
     /* ── Top bar ── */
     .bar {
@@ -538,6 +553,8 @@
 </head>
 <body>
 
+  <div id="viewport">
+
   <!-- ── 1. Pick stops on the schematic network ───────────────────────────── -->
   <section class="screen on" id="s-map">
     <div class="screen-inner">
@@ -606,6 +623,8 @@
     <div id="livemap" hidden><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
     </div>
   </section>
+
+  </div><!-- #viewport -->
 
   <script>
     // Real liveries, read off the line badges on the stop sign itself: Express runs red
@@ -707,7 +726,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shows in the ?debug badge so we can confirm the phone is
     // actually running the latest build and not a stale in-memory tab.
-    const BUILD = 'v35';
+    const BUILD = 'v36';
     const DEBUG = location.search.includes('debug');
     let dbgNav = () => {};  // replaced by the ?debug block below
 
