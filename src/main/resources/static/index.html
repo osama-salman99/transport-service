@@ -726,7 +726,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shows in the ?debug badge so we can confirm the phone is
     // actually running the latest build and not a stale in-memory tab.
-    const BUILD = 'v36';
+    const BUILD = 'v37';
     const DEBUG = location.search.includes('debug');
     let dbgNav = () => {};  // replaced by the ?debug block below
 
@@ -742,11 +742,16 @@
       if (screen !== 'board') setVehiclePolling(false);
     }
 
-    // ── ?debug readout ───────────────────────────────────────────────────────
-    // The crossfade can't be reproduced in any browser engine available for testing here,
-    // only on real Chrome-on-iOS. Opening the app with ?debug pins a badge to the corner
-    // that reports the build tag and, for every navigation, whether the CSS transition
-    // actually fires (RUN/END) — so the device itself tells us trigger-vs-paint.
+    // ── ?debug readout + device telemetry ─────────────────────────────────────
+    // The iOS compositor fault can't be reproduced on the Linux WebKit available here (it
+    // paints every frame fine — proven), so ?debug turns the real device into the probe.
+    // For every navigation it rAF-samples the incoming inner's on-screen position (rect.left)
+    // AND its computed transform for ~550ms, plus the transitionrun/END events, and POSTs the
+    // trace to /api/anim-debug. That distinguishes the failure modes without guessing:
+    //   • rect.left eases 22→0 but you see no motion  → compositor paint-freeze
+    //   • rect.left jumps straight to 0               → the transition isn't re-triggering
+    //   • very few frames                             → rAF throttled / tab backgrounded
+    //   • wrong build tag                             → stale cached page
     if (DEBUG) {
       const badge = document.createElement('div');
       badge.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;background:rgba(0,0,0,.85);'
@@ -757,17 +762,57 @@
       let navN = 0;
       const isChrome = /CriOS/.test(navigator.userAgent);
       const render = () => {
-        badge.textContent = `BUILD ${BUILD}  ${isChrome ? 'CriOS' : 'other'}\n` + lines.slice(-7).join('\n');
+        badge.textContent = `BUILD ${BUILD}  ${isChrome ? 'CriOS' : 'other'}\n` + lines.slice(-8).join('\n');
       };
-      dbgNav = (screen) => { navN++; lines.push(`nav#${navN} → ${screen}`); render(); };
+
+      const beam = (payload) => {
+        try {
+          fetch('/api/anim-debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload), keepalive: true });
+        } catch (e) { /* best-effort */ }
+      };
+      beam({ phase: 'load', build: BUILD, ua: navigator.userAgent,
+        dpr: devicePixelRatio, vw: innerWidth, vh: innerHeight });
+
+      // Transition events, buffered per navigation.
+      let evBuf = [];
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
         const el = document.getElementById(id);
-        // The outer .screen fades (opacity); the inner .screen-inner slides (transform).
-        for (const t of [el, el.querySelector('.screen-inner')].filter(Boolean)) {
-          t.addEventListener('transitionrun', (e) => { lines.push(`  ${key} RUN ${e.propertyName}`); render(); });
-          t.addEventListener('transitionend', (e) => { lines.push(`  ${key} END ${e.propertyName}`); render(); });
+        for (const [t, where] of [[el, 'screen'], [el.querySelector('.screen-inner'), 'inner']].filter((x) => x[0])) {
+          t.addEventListener('transitionrun', (e) => { evBuf.push(`${key}.${where} RUN ${e.propertyName}`); lines.push(`  ${key} RUN ${e.propertyName}`); render(); });
+          t.addEventListener('transitionend', (e) => { evBuf.push(`${key}.${where} END ${e.propertyName}`); lines.push(`  ${key} END ${e.propertyName}`); render(); });
         }
       }
+
+      const txE = (inner) => {
+        const m = getComputedStyle(inner).transform;
+        if (!m || m === 'none') return 0;
+        const n = m.match(/matrix.*\(([^)]+)\)/);
+        return n ? +n[1].split(',')[4] : 0;   // translateX from the matrix
+      };
+
+      dbgNav = (screen) => {
+        navN++; const n = navN;
+        lines.push(`nav#${n} → ${screen}`); render();
+        evBuf = [];
+        const inner = document.querySelector(`#s-${screen} .screen-inner`);
+        if (!inner) return;
+        const samples = []; const t0 = performance.now();
+        const step = () => {
+          const now = performance.now() - t0;
+          samples.push([Math.round(now), +inner.getBoundingClientRect().left.toFixed(1), +txE(inner).toFixed(1)]);
+          if (now < 550) requestAnimationFrame(step);
+          else {
+            const lefts = samples.map((s) => s[1]);
+            const peak = Math.max(...lefts), end = lefts[lefts.length - 1];
+            beam({ phase: 'nav', n, screen, build: BUILD, frames: samples.length,
+              peakLeft: +peak.toFixed(1), endLeft: +end.toFixed(1), distinct: new Set(lefts).size,
+              samples, events: evBuf.slice() });
+            lines.push(`  sent ${samples.length}f peak=${peak.toFixed(0)} end=${end.toFixed(0)}`); render();
+          }
+        };
+        requestAnimationFrame(step);
+      };
       render();
     }
 
