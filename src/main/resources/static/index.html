@@ -697,11 +697,13 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     const SCREEN_ORDER = { map: 0, dir: 1, board: 2 };
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let showToken = 0;
     function show(screen) {
       // Forward (deeper) enters from the right, back from the left; a same-screen refresh
       // (e.g. flipping direction on the board) doesn't move.
       const step = SCREEN_ORDER[screen] - SCREEN_ORDER[state.screen];
       state.screen = screen;
+      const token = ++showToken;
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
         const el = $(id);
         if (key !== screen) { el.classList.remove('on', 'entering'); continue; }
@@ -709,15 +711,20 @@
           el.classList.remove('entering');
           el.classList.add('on');
         } else {
-          // Enter pattern: park at the start offset with transitions off, commit it with a
-          // reflow, then flip to .on so the CSS transition runs. Forward comes in from the
+          // Enter pattern: park at the start offset with transitions off, then flip to .on
+          // so the CSS transition runs it home. The flip MUST land in a later frame than the
+          // park, or iOS Safari coalesces both into one rendering update and never animates
+          // (a synchronous offsetWidth reflow isn't enough there — it works once and then
+          // stops). Two rAFs guarantee the start state paints first. Forward enters from the
           // right, back from the left.
           el.style.setProperty('--enter-x', step > 0 ? '14px' : '-14px');
           el.classList.remove('on');
           el.classList.add('entering');
-          void el.offsetWidth;
-          el.classList.remove('entering');
-          el.classList.add('on');
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (token !== showToken) return; // a newer navigation superseded this one
+            el.classList.remove('entering');
+            el.classList.add('on');
+          }));
         }
       }
       if (screen !== 'board') setVehiclePolling(false);
