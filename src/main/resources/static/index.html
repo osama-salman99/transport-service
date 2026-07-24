@@ -73,31 +73,30 @@
       overflow: hidden;
     }
 
-    /* Screens are always laid out (never display:none) and hidden with visibility/opacity.
-       Toggling display:none is what broke the enter animation on iOS after the first run,
-       so it's gone. The incoming screen is parked at its start offset by .entering (no
-       transition), then flipped to .on which transitions it home — a plain CSS transition,
-       which re-fires reliably on every browser. Direction is set via --enter-x in show();
-       prefers-reduced-motion is handled by the block near the end of this stylesheet. */
+    /* All three screens stay stacked (position:fixed, same box) the whole time. Only one
+       carries .on; switching is a single class toggle and the crossfade is an always-on
+       CSS transition. There is deliberately NO display:none, NO visibility toggle and NO
+       "arming" step (parking a start state, then flipping) — every one of those made the
+       animation fire only on the FIRST navigation on iOS Safari and then go dead. With
+       nothing set up per-navigation, there's nothing that can get stuck. Screens rest
+       hidden (opacity 0, nudged 14px) and .on interpolates them in. prefers-reduced-motion
+       (block near the end of this stylesheet) disables the transition. */
     .screen {
       position: fixed;
       inset: 0;
       display: flex;
       flex-direction: column;
       opacity: 0;
-      visibility: hidden;
-    }
-    .screen.entering {
-      visibility: visible;
-      opacity: 0;
-      transform: translateX(var(--enter-x, 0));
-      transition: none;
+      transform: translateX(14px);
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
     }
     .screen.on {
-      visibility: visible;
       opacity: 1;
       transform: none;
-      transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+      pointer-events: auto;
+      z-index: 1;
     }
 
     /* ── Top bar ── */
@@ -695,37 +694,13 @@
     // with nothing chosen, so the app never opens showing yesterday's trip.
 
     // ── Screens ──────────────────────────────────────────────────────────────
-    const SCREEN_ORDER = { map: 0, dir: 1, board: 2 };
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    let showToken = 0;
     function show(screen) {
-      // Forward (deeper) enters from the right, back from the left; a same-screen refresh
-      // (e.g. flipping direction on the board) doesn't move.
-      const step = SCREEN_ORDER[screen] - SCREEN_ORDER[state.screen];
+      // One class toggle, nothing else — the crossfade is a plain always-on CSS transition
+      // (see the .screen rules). No arming, no rAF, no visibility juggling, so it can't fire
+      // only once. Same-screen calls (e.g. flipping direction on the board) are a no-op.
       state.screen = screen;
-      const token = ++showToken;
       for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
-        const el = $(id);
-        if (key !== screen) { el.classList.remove('on', 'entering'); continue; }
-        if (step === 0 || reduceMotion.matches) {
-          el.classList.remove('entering');
-          el.classList.add('on');
-        } else {
-          // Enter pattern: park at the start offset with transitions off, then flip to .on
-          // so the CSS transition runs it home. The flip MUST land in a later frame than the
-          // park, or iOS Safari coalesces both into one rendering update and never animates
-          // (a synchronous offsetWidth reflow isn't enough there — it works once and then
-          // stops). Two rAFs guarantee the start state paints first. Forward enters from the
-          // right, back from the left.
-          el.style.setProperty('--enter-x', step > 0 ? '14px' : '-14px');
-          el.classList.remove('on');
-          el.classList.add('entering');
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            if (token !== showToken) return; // a newer navigation superseded this one
-            el.classList.remove('entering');
-            el.classList.add('on');
-          }));
-        }
+        $(id).classList.toggle('on', key === screen);
       }
       if (screen !== 'board') setVehiclePolling(false);
     }
