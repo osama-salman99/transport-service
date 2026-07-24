@@ -230,6 +230,7 @@ public class OvapiService {
                 j.platform(),
                 props.liveryOf(j.lineNumber()),
                 (int) Duration.between(now, j.expectedTime()).toMinutes(),
+                j.expectedTime().toInstant().toEpochMilli(),
                 j.journeyId(),
                 j.journeyDate()
         );

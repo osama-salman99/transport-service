@@ -680,7 +680,6 @@
       direction: TO_STATION,
       deps: [],
       liveTrips: new Set(),
-      fetchedPerf: 0,
       fetchedWall: 0,
       loaded: false,
       screen: 'map',
@@ -708,7 +707,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shows in the ?debug badge so we can confirm the phone is
     // actually running the latest build and not a stale in-memory tab.
-    const BUILD = 'v34';
+    const BUILD = 'v35';
     const DEBUG = location.search.includes('debug');
     let dbgNav = () => {};  // replaced by the ?debug block below
 
@@ -914,9 +913,12 @@
     $('back-dir').addEventListener('click', goHome);
 
     // ── 3. Board ─────────────────────────────────────────────────────────────
-    const elapsedMin = () =>
-      state.loaded ? Math.floor((performance.now() - state.fetchedPerf) / 60_000) : 0;
-    const minsLeft = (d) => d.minutesUntil - elapsedMin();
+    // Minutes until departure, computed the same way the header clock is drawn: floor the
+    // expected instant and "now" to their whole minute and subtract. This makes the countdown
+    // agree with (departure time − clock) exactly — a second-truncated diff read one low.
+    const minsFromEpoch = (epochMs) =>
+      Math.floor(epochMs / 60_000) - Math.floor(Date.now() / 60_000);
+    const minsLeft = (d) => minsFromEpoch(d.expectedEpochMs);
 
     function urgency(m) {
       if (m < GONE_BELOW) return 'gone';
@@ -954,7 +956,7 @@
             </span>
             <span class="dep-sub">${when} · ${esc(d.destination)}</span>
           </span>
-          <span class="cnt ${urgency(m)}" data-base="${d.minutesUntil}">${countHtml(m)}</span>
+          <span class="cnt ${urgency(m)}" data-epoch="${d.expectedEpochMs}">${countHtml(m)}</span>
         </button>`;
     }
 
@@ -973,9 +975,8 @@
 
     function tick() {
       if (!state.loaded) return;
-      const e = elapsedMin();
-      document.querySelectorAll('[data-base]').forEach((el) => {
-        const m = Number(el.dataset.base) - e;
+      document.querySelectorAll('[data-epoch]').forEach((el) => {
+        const m = minsFromEpoch(Number(el.dataset.epoch));
         const next = countHtml(m);
         if (el.innerHTML !== next) el.innerHTML = next;
         const u = urgency(m);
@@ -1027,7 +1028,6 @@
 
         state.deps = data.departures || [];
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
-        state.fetchedPerf = performance.now();
         state.fetchedWall = Date.now();
         state.loaded = true;
 
