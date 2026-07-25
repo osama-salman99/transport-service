@@ -770,6 +770,18 @@
     function goHome() {
       state.selected = [];
       state.direction = TO_STATION;
+      // Reset the live-map view too, or the next time the board opens it re-opens straight into
+      // the *previous* trip's map (stale bus markers, wrong stops) with vehicle polling off,
+      // hiding the new departures. goHome only cleared the stop selection before.
+      if (state.mapOpen) {
+        state.mapOpen = false;
+        $('board-body').classList.remove('show-map');
+        $('toggle-map').setAttribute('aria-label', 'Live kaart');
+        $('toggle-map').setAttribute('title', 'Live kaart');
+        $('toggle-map').querySelector('svg').innerHTML =
+          '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
+        setVehiclePolling(false);
+      }
       drawNetwork();  // rebuilds the network with nothing selected
       show('map');
     }
