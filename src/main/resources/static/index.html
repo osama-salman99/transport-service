@@ -1163,6 +1163,10 @@
         for (const id of Object.keys(busMarkers)) {
           if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
         }
+        // Prune prevPos the same way, or it grows for the life of the tab as trips come and go.
+        for (const id of Object.keys(prevPos)) {
+          if (!liveIds.has(id)) delete prevPos[id];
+        }
 
         for (const v of vehicles) {
           // Same colour as the badge on the board, and as the real bus.

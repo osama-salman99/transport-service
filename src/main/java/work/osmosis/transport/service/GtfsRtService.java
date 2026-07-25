@@ -59,6 +59,9 @@ public class GtfsRtService {
             }
         } catch (Exception e) {
             log.warn("GTFS-RT fetch failed: {}", e.getMessage());
+            // Negative-cache the failure too: otherwise cacheExpiry never advances during an
+            // upstream outage and every client poll (~15s) re-hits the dead feed with no backoff.
+            cacheExpiry = now + CACHE_TTL_MS;
         }
         return cachedVehicles;
     }
