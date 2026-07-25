@@ -10,6 +10,12 @@ management:
     web:
       exposure:
         include: health
+  endpoint:
+    health:
+      # Show component details (incl. the drgl scrape-freshness signal). The endpoint is
+      # loopback-only behind Caddy; the overall status stays UP even when drgl is stale, so
+      # the vps-health deployer's UP check is unaffected.
+      show-details: always
 
 transport:
   drgl:

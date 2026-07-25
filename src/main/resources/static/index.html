@@ -1041,7 +1041,10 @@
     let seq = 0;
 
     async function load() {
-      if (document.hidden || !state.selected.length) return;
+      // Only the board screen shows departures. The 15s interval runs the whole time the app
+      // is open, so without this it would keep hitting /api/board (and drgl behind it) while
+      // the user is still on the map or direction screen, where nothing renders the result.
+      if (document.hidden || state.screen !== 'board' || !state.selected.length) return;
       const mine = ++seq;
       const stops = state.selected.join(',');
       const dir = state.direction;
@@ -1087,6 +1090,8 @@
     const busMarkers = {};
     const prevPos = {};
 
+    const LEAFLET_TIMEOUT_MS = 10_000;
+
     function loadLeaflet() {
       if (leafletPromise) return leafletPromise;
       leafletPromise = new Promise((resolve, reject) => {
@@ -1096,10 +1101,14 @@
         document.head.appendChild(css);
         const js = document.createElement('script');
         js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-        js.onload = resolve;
-        js.onerror = () => reject(new Error('leaflet'));
+        // Give the CDN a deadline: a hung fetch would otherwise leave the toggle spinning on
+        // "Kaart laden…" forever with no error to fall through to.
+        const timer = setTimeout(() => reject(new Error('leaflet timeout')), LEAFLET_TIMEOUT_MS);
+        js.onload = () => { clearTimeout(timer); resolve(); };
+        js.onerror = () => { clearTimeout(timer); reject(new Error('leaflet')); };
         document.head.appendChild(js);
-      });
+      // Drop the cached rejected promise so a later map open can retry rather than fail instantly.
+      }).catch((e) => { leafletPromise = null; throw e; });
       return leafletPromise;
     }
 

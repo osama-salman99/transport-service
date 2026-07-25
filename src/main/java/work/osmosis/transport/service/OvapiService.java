@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -52,13 +53,56 @@ public class OvapiService {
     public static final String TO_STATION = "TO_STATION";
     public static final String AWAY = "AWAY";
 
+    /**
+     * A panel scrape counts as "stale" once no stop has yielded any departures for this long.
+     * Buses run all day, so a gap this large means the drgl markup drifted or drgl is down —
+     * either way the board silently empties and looks like a quiet evening. Generous on purpose:
+     * a genuinely dead-quiet late night can trip it, and a single blip must never flap it.
+     */
+    private static final long SCRAPE_STALE_MS = Duration.ofMinutes(20).toMillis();
+
     private final TransportProperties props;
     private final JourneyRouteService routes;
     private final Map<String, CachedPanel> panelCache = new ConcurrentHashMap<>();
+    // In-flight panel fetches so concurrent board loads / warmCaches share one drgl request.
+    private final Map<String, CompletableFuture<Map<String, JourneyAtStop>>> panelInflight =
+            new ConcurrentHashMap<>();
+
+    // Freshness signal: when a real (non-empty) scrape last succeeded. Seeded at startup so we
+    // don't warn before the first warm-up runs. Read by DrglHealthIndicator and the monitor.
+    private volatile long lastGoodScrapeAt = System.currentTimeMillis();
+    private volatile boolean staleWarned = false;
 
     public OvapiService(TransportProperties props, JourneyRouteService routes) {
         this.props = props;
         this.routes = routes;
+    }
+
+    /** Milliseconds since a stop panel last returned real departures. */
+    public long msSinceLastGoodScrape() {
+        return System.currentTimeMillis() - lastGoodScrapeAt;
+    }
+
+    public boolean isScrapeStale() {
+        return msSinceLastGoodScrape() > SCRAPE_STALE_MS;
+    }
+
+    /**
+     * Log once when the drgl scrape goes stale and once when it recovers — edge-triggered so a
+     * sustained outage (or the health poll) never floods the log. A warning here is the signal
+     * that a scrape break is not just "a quiet evening".
+     */
+    @Scheduled(initialDelay = 60_000, fixedDelay = 300_000)
+    public void monitorScrapeFreshness() {
+        boolean stale = isScrapeStale();
+        if (stale && !staleWarned) {
+            log.warn("drgl scrape STALE: no real departures for {}s (markup change or drgl down?)",
+                    msSinceLastGoodScrape() / 1000);
+            staleWarned = true;
+        } else if (!stale && staleWarned) {
+            log.info("drgl scrape recovered");
+            staleWarned = false;
+        }
     }
 
     /**
@@ -117,9 +161,14 @@ public class OvapiService {
         List<Departure> out = new ArrayList<>();
         for (Pending p : pending) {
             JourneyAtStop j = p.journey();
-            boolean toStation = routes.travelsBetween(
+            JourneyRouteService.Direction d = routes.directionAlong(
                     j.journeyId(), j.journeyDate(), p.stop().code(), props.getStationCode());
-            if (!dir.equals(toStation ? TO_STATION : AWAY)) continue;
+            // Direction unknown because the route fetch failed: drop the bus rather than assert
+            // AWAY. Guessing AWAY on a drgl blip would pull a bus that is really heading TO the
+            // station off the TO board and misfile it on the AWAY board.
+            if (d == JourneyRouteService.Direction.UNKNOWN) continue;
+            String busDir = d == JourneyRouteService.Direction.TO_STATION ? TO_STATION : AWAY;
+            if (!dir.equals(busDir)) continue;
             out.add(toDeparture(p.stop(), j, now));
         }
 
@@ -137,13 +186,40 @@ public class OvapiService {
             return cached.journeys();
         }
 
-        Map<String, JourneyAtStop> fresh = fetchPanel(stopCode, now);
-        // Keep serving the previous snapshot if drgl is briefly unreachable.
-        if (fresh.isEmpty() && cached != null) return cached.journeys();
+        // Single-flight: one drgl request per stop even when several board loads (and the
+        // background warm-up) miss the cache at once. Concurrent callers await the same fetch.
+        CompletableFuture<Map<String, JourneyAtStop>> future = new CompletableFuture<>();
+        CompletableFuture<Map<String, JourneyAtStop>> existing =
+                panelInflight.putIfAbsent(stopCode, future);
+        if (existing != null) return existing.join();
 
-        panelCache.put(stopCode,
-                new CachedPanel(fresh, System.currentTimeMillis() + props.getPanelCacheMs()));
-        return fresh;
+        try {
+            CachedPanel recheck = panelCache.get(stopCode);
+            if (recheck != null && System.currentTimeMillis() < recheck.expiresAt()) {
+                future.complete(recheck.journeys());
+                return recheck.journeys();
+            }
+
+            Map<String, JourneyAtStop> fresh = fetchPanel(stopCode, now);
+            Map<String, JourneyAtStop> result;
+            if (fresh.isEmpty() && recheck != null) {
+                // Keep serving the previous snapshot if drgl is briefly unreachable. Not
+                // re-cached, so the next call retries immediately.
+                result = recheck.journeys();
+            } else {
+                if (!fresh.isEmpty()) lastGoodScrapeAt = System.currentTimeMillis();
+                panelCache.put(stopCode,
+                        new CachedPanel(fresh, System.currentTimeMillis() + props.getPanelCacheMs()));
+                result = fresh;
+            }
+            future.complete(result);
+            return result;
+        } catch (RuntimeException e) {
+            future.complete(Map.of());
+            throw e;
+        } finally {
+            panelInflight.remove(stopCode, future);
+        }
     }
 
     private Map<String, JourneyAtStop> fetchPanel(String stopCode, ZonedDateTime now) {

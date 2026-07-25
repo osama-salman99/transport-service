@@ -13,6 +13,11 @@ import java.util.List;
 @RestController
 public class DepartureController {
 
+    // The UI only ever selects from the handful of configured stops, but the endpoint is
+    // public-shaped: cap and de-duplicate the parsed codes so a hand-crafted query can't fan
+    // out into a pile of drgl fetches or repeat the same stop.
+    private static final int MAX_STOPS = 20;
+
     private final OvapiService ovapiService;
     private final TransportProperties props;
 
@@ -40,6 +45,8 @@ public class DepartureController {
         List<String> codes = List.of(stops.split(",")).stream()
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
+                .distinct()
+                .limit(MAX_STOPS)
                 .toList();
         return ovapiService.getBoard(codes, direction);
     }
