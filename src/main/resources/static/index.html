@@ -634,7 +634,7 @@
       <p class="status" id="status"></p>
     </div>
 
-    <div id="livemap"><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+    <div id="livemap" inert><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
     </div>
     </div>
   </section>
@@ -776,6 +776,7 @@
       if (state.mapOpen) {
         state.mapOpen = false;
         $('board-body').classList.remove('show-map');
+        syncBoardInert();
         $('toggle-map').setAttribute('aria-label', 'Live kaart');
         $('toggle-map').setAttribute('title', 'Live kaart');
         $('toggle-map').querySelector('svg').innerHTML =
@@ -1220,9 +1221,18 @@
       if (on) vehicleTimer = setInterval(refreshVehicles, VEHICLES_MS);
     }
 
+    // Keep keyboard focus out of whichever crossfade layer is hidden: opacity:0 +
+    // pointer-events:none still leaves the dirpill button and Leaflet's zoom controls
+    // tabbable, so a keyboard user can land on invisible controls behind the visible view.
+    function syncBoardInert() {
+      $('livemap').inert = !state.mapOpen;
+      $('board-scroll').inert = state.mapOpen;
+    }
+
     $('toggle-map').addEventListener('click', async () => {
       state.mapOpen = !state.mapOpen;
       $('board-body').classList.toggle('show-map', state.mapOpen);
+      syncBoardInert();
       $('toggle-map').setAttribute('aria-label', state.mapOpen ? 'Terug naar lijst' : 'Live kaart');
       $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
         ? '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'
