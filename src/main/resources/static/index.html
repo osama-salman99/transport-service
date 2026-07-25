@@ -758,7 +758,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shown in the ?debug badge to confirm the phone is on the latest
     // build and not a stale in-memory tab (a recurring gotcha on iOS).
-    const BUILD = 'v39';
+    const BUILD = 'v40';
     const DEBUG = location.search.includes('debug');
 
     function show(screen) {
@@ -799,6 +799,7 @@
         $('toggle-map').querySelector('svg').innerHTML =
           '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
         setVehiclePolling(false);
+        clearRoute();
       }
       drawNetwork();  // rebuilds the network with nothing selected
       show('map');
@@ -1108,6 +1109,62 @@
     const busMarkers = {};
     const prevPos = {};
 
+    // "Route ahead" overlay: the shape a tapped bus still has to drive, in its line colour.
+    let routeLine = null;       // the drawn polyline
+    let routeTripId = null;     // which trip it belongs to
+    let routePoints = null;     // full [lat,lon] shape, cached client-side so we can re-trim as it moves
+
+    const ymd = (d = new Date()) =>
+      `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+
+    function clearRoute() {
+      if (routeLine && map) map.removeLayer(routeLine);
+      routeLine = null; routeTripId = null; routePoints = null;
+    }
+
+    // Keep only the part of the shape still ahead of the bus: find the nearest vertex, then
+    // draw from there to the end (the shape is ordered in travel direction, so earlier vertices
+    // are road already covered). Re-run each poll so the drawn line shrinks as the bus advances.
+    function drawAhead(lineNumber, lat, lon) {
+      if (!map || !routePoints || routePoints.length < 2) return;
+      let best = 0, bestD = Infinity;
+      for (let i = 0; i < routePoints.length; i++) {
+        const dLat = routePoints[i][0] - lat, dLon = routePoints[i][1] - lon;
+        const d = dLat * dLat + dLon * dLon;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      const ahead = routePoints.slice(best);
+      if (ahead.length < 2) { if (routeLine) { map.removeLayer(routeLine); routeLine = null; } return; }
+      const colour = liveryHex(lineNumber);
+      if (routeLine) routeLine.setLatLngs(ahead).setStyle({ color: colour });
+      else routeLine = L.polyline(ahead, {
+        color: colour, weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round',
+      }).addTo(map);
+      routeLine.bringToBack();   // under the stop dots and bus markers
+    }
+
+    async function showRoute(tripId, lineNumber, lat, lon, date) {
+      if (!map) return;
+      if (tripId !== routeTripId || !routePoints) {
+        routeTripId = tripId;                 // claim it now so a stale fetch can bail
+        routePoints = null;
+        try {
+          const res = await fetch(
+            `/api/journey/shape?id=${encodeURIComponent(tripId)}&date=${encodeURIComponent(date || ymd())}`,
+            { cache: 'no-store' });
+          if (!res.ok) { if (tripId === routeTripId) clearRoute(); return; }
+          const data = await res.json();
+          if (tripId !== routeTripId) return;  // a newer tap won the race
+          routePoints = data.points || [];
+        } catch (_) { if (tripId === routeTripId) clearRoute(); return; }
+      }
+      drawAhead(lineNumber, lat, lon);
+    }
+
+    // ?debug only: expose the drawn route's true vertices (Leaflet clips the SVG to the
+    // viewport, so the rendered path can't be trusted for automated geometry checks).
+    if (DEBUG) window.__route = () => routeLine ? routeLine.getLatLngs().map((p) => [p.lat, p.lng]) : null;
+
     const LEAFLET_TIMEOUT_MS = 10_000;
 
     function loadLeaflet() {
@@ -1257,20 +1314,36 @@
             .setIcon(busIcon(v.lineNumber, brg, colour, dim));
           busMarkers[v.tripId].getPopup()?.setContent(popup);
         } else {
+          const trip = v.tripId, line = v.lineNumber, date = dep?.journeyDate;
           busMarkers[v.tripId] = L.marker([v.latitude, v.longitude], {
             icon: busIcon(v.lineNumber, brg, colour, dim),
             zIndexOffset: dim ? 0 : 500,
-          }).bindPopup(popup, { autoPan: false }).addTo(map);
+          }).bindPopup(popup, { autoPan: false })
+            .on('click', function () {           // tapping a bus draws its route ahead
+              const ll = this.getLatLng();
+              showRoute(trip, line, ll.lat, ll.lng, date);
+            })
+            .addTo(map);
         }
+
+        // Re-trim the drawn route as its bus advances (the covered part keeps dropping off).
+        if (v.tripId === routeTripId && routePoints) drawAhead(v.lineNumber, v.latitude, v.longitude);
       }
+
+      // Drop the route overlay if its bus is no longer live.
+      if (routeTripId && !liveIds.has(routeTripId)) clearRoute();
 
       // If the map was opened by tapping a specific departure, pan to that bus as soon as its
       // marker exists (it may only appear a poll or two after the bus is assigned).
       if (state.focusTrip) {
-        const mk = busMarkers[state.focusTrip];
+        const trip = state.focusTrip;
+        const mk = busMarkers[trip];
         if (mk) {
           map.panTo(mk.getLatLng(), { animate: true });
           mk.openPopup();
+          const fv = vehicles.find((x) => x.tripId === trip);
+          const fdep = state.deps.find((d) => d.journeyId === trip);
+          if (fv) showRoute(trip, fv.lineNumber, fv.latitude, fv.longitude, fdep?.journeyDate);
           state.focusTrip = null;   // focus once, then leave it free/live
         }
       }
@@ -1297,7 +1370,7 @@
       $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
         ? '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'
         : '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
-      if (!state.mapOpen) { state.focusTrip = null; return; }  // list keeps polling
+      if (!state.mapOpen) { state.focusTrip = null; clearRoute(); return; }  // list keeps polling
       try {
         await loadLeaflet();
         initMap();
