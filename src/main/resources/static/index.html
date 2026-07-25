@@ -498,6 +498,21 @@
     /* ── Live map ── */
     /* Board content area: list + map stacked, crossfading on the toggle. */
     #board-body { position: relative; flex: 1; min-height: 0; }
+
+    /* Custom pull-to-refresh: the board scrolls inside a fixed inner container, so the
+       document never overscrolls and the browser's native pull-to-refresh can't fire.
+       This indicator sits behind the list and is revealed as the list is dragged down. */
+    #ptr {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: center;
+      height: 46px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+      color: var(--text-soft);
+    }
+    #ptr .spinner { width: 16px; height: 16px; margin: 0; }
     #livemap {
       position: absolute;
       inset: 0;
@@ -625,6 +640,7 @@
     </div>
 
     <div id="board-body">
+    <div id="ptr"><span class="spinner"></span></div>
     <div id="board-scroll">
       <button class="dirpill to" id="dirpill">
         <span id="dirpill-txt">Naar Heuvelstad Station</span>
@@ -718,6 +734,7 @@
       loaded: false,
       screen: 'map',
       mapOpen: false,
+      focusTrip: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -741,7 +758,7 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shown in the ?debug badge to confirm the phone is on the latest
     // build and not a stale in-memory tab (a recurring gotcha on iOS).
-    const BUILD = 'v38';
+    const BUILD = 'v39';
     const DEBUG = location.search.includes('debug');
 
     function show(screen) {
@@ -917,6 +934,7 @@
       paintDirection();
       show('board');
       load();
+      setVehiclePolling(true);   // keep live/tappable state fresh for the whole board
     }
 
     $('pick-to').addEventListener('click', () => chooseDirection(TO_STATION));
@@ -1173,56 +1191,89 @@
 
     const MIN_MOVE = 0.00015; // ~17 m — below this, keep the previous bearing
 
+    // Flip rows whose live state changed, in place, without rebuilding the whole list (a full
+    // re-render would reset the scroll position on every poll). A row is rebuilt via depHtml so
+    // its tag switches too (a live row is a <button>, a non-live row a plain <div>).
+    function reconcileLive() {
+      document.querySelectorAll('#list .dep[data-trip]').forEach((row) => {
+        const trip = row.dataset.trip;
+        if (state.liveTrips.has(trip) === row.classList.contains('tappable')) return;
+        const dep = state.deps.find((d) => d.journeyId === trip);
+        if (dep) row.outerHTML = depHtml(dep);
+      });
+    }
+
+    // One poller for the whole board screen. It always refreshes which departures are live
+    // (so a row becomes tappable within ~2s of a bus being assigned, instead of waiting on —
+    // or being frozen with — the 15s board poll), and additionally moves the bus markers and
+    // honours a pending focus when the map is open.
     async function refreshVehicles() {
-      if (!map || document.hidden) return;
+      if (state.screen !== 'board' || document.hidden || !state.selected.length) return;
+      let vehicles;
       try {
         const res = await fetch('/api/vehicles', { cache: 'no-store' });
         if (!res.ok) return;
-        const vehicles = await res.json();
-        const mine = new Set(state.deps.map((d) => d.journeyId));
+        vehicles = await res.json();
+      } catch (_) { return; /* the map is a bonus; the board is the product */ }
 
-        const liveIds = new Set(vehicles.map((v) => v.tripId));
-        for (const id of Object.keys(busMarkers)) {
-          if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
-        }
-        // Prune prevPos the same way, or it grows for the life of the tab as trips come and go.
-        for (const id of Object.keys(prevPos)) {
-          if (!liveIds.has(id)) delete prevPos[id];
-        }
+      state.liveTrips = new Set(vehicles.map((v) => v.tripId));
+      reconcileLive();
 
-        for (const v of vehicles) {
-          // Same colour as the badge on the board, and as the real bus.
-          const colour = liveryHex(v.lineNumber);
-          const dim = !mine.has(v.tripId);
-          const prev = prevPos[v.tripId];
-          let brg = (v.bearing != null) ? v.bearing : null;  // 0° (due north) is valid, not "missing"
-          if (!brg) {
-            brg = prev?.brg ?? null;
-            if (prev) {
-              const moved = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
-              if (moved > MIN_MOVE) brg = bearing(prev.lat, prev.lon, v.latitude, v.longitude);
-            }
-          }
-          prevPos[v.tripId] = { lat: v.latitude, lon: v.longitude, brg };
+      if (!state.mapOpen || !map) return;
 
-          const dep = state.deps.find((d) => d.journeyId === v.tripId);
-          const popup = `<b style="color:${colour}">Lijn ${esc(v.lineNumber)}</b>` +
-            (dep ? `<br>${esc(dep.destination)}<br><span style="opacity:.7">${esc(dep.expectedTime)} vanaf ${esc(dep.stopName)}</span>`
-                 : '<br><span style="opacity:.7">rijdt niet vanaf je halte</span>');
+      const mine = new Set(state.deps.map((d) => d.journeyId));
+      const liveIds = state.liveTrips;
+      for (const id of Object.keys(busMarkers)) {
+        if (!liveIds.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; }
+      }
+      // Prune prevPos the same way, or it grows for the life of the tab as trips come and go.
+      for (const id of Object.keys(prevPos)) {
+        if (!liveIds.has(id)) delete prevPos[id];
+      }
 
-          if (busMarkers[v.tripId]) {
-            busMarkers[v.tripId]
-              .setLatLng([v.latitude, v.longitude])
-              .setIcon(busIcon(v.lineNumber, brg, colour, dim));
-            busMarkers[v.tripId].getPopup()?.setContent(popup);
-          } else {
-            busMarkers[v.tripId] = L.marker([v.latitude, v.longitude], {
-              icon: busIcon(v.lineNumber, brg, colour, dim),
-              zIndexOffset: dim ? 0 : 500,
-            }).bindPopup(popup, { autoPan: false }).addTo(map);
+      for (const v of vehicles) {
+        // Same colour as the badge on the board, and as the real bus.
+        const colour = liveryHex(v.lineNumber);
+        const dim = !mine.has(v.tripId);
+        const prev = prevPos[v.tripId];
+        let brg = (v.bearing != null) ? v.bearing : null;  // 0° (due north) is valid, not "missing"
+        if (!brg) {
+          brg = prev?.brg ?? null;
+          if (prev) {
+            const moved = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
+            if (moved > MIN_MOVE) brg = bearing(prev.lat, prev.lon, v.latitude, v.longitude);
           }
         }
-      } catch (_) { /* the map is a bonus; the board is the product */ }
+        prevPos[v.tripId] = { lat: v.latitude, lon: v.longitude, brg };
+
+        const dep = state.deps.find((d) => d.journeyId === v.tripId);
+        const popup = `<b style="color:${colour}">Lijn ${esc(v.lineNumber)}</b>` +
+          (dep ? `<br>${esc(dep.destination)}<br><span style="opacity:.7">${esc(dep.expectedTime)} vanaf ${esc(dep.stopName)}</span>`
+               : '<br><span style="opacity:.7">rijdt niet vanaf je halte</span>');
+
+        if (busMarkers[v.tripId]) {
+          busMarkers[v.tripId]
+            .setLatLng([v.latitude, v.longitude])
+            .setIcon(busIcon(v.lineNumber, brg, colour, dim));
+          busMarkers[v.tripId].getPopup()?.setContent(popup);
+        } else {
+          busMarkers[v.tripId] = L.marker([v.latitude, v.longitude], {
+            icon: busIcon(v.lineNumber, brg, colour, dim),
+            zIndexOffset: dim ? 0 : 500,
+          }).bindPopup(popup, { autoPan: false }).addTo(map);
+        }
+      }
+
+      // If the map was opened by tapping a specific departure, pan to that bus as soon as its
+      // marker exists (it may only appear a poll or two after the bus is assigned).
+      if (state.focusTrip) {
+        const mk = busMarkers[state.focusTrip];
+        if (mk) {
+          map.panTo(mk.getLatLng(), { animate: true });
+          mk.openPopup();
+          state.focusTrip = null;   // focus once, then leave it free/live
+        }
+      }
     }
 
     function setVehiclePolling(on) {
@@ -1246,13 +1297,12 @@
       $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
         ? '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'
         : '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
-      if (!state.mapOpen) { setVehiclePolling(false); return; }
+      if (!state.mapOpen) { state.focusTrip = null; return; }  // list keeps polling
       try {
         await loadLeaflet();
         initMap();
         map.invalidateSize();
         await refreshVehicles();
-        setVehiclePolling(true);
       } catch (_) {
         const box = $('maploading');
         if (box) box.textContent = 'Kaart kon niet laden';
@@ -1263,6 +1313,7 @@
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('.dep.tappable[data-trip]');
       if (!btn || state.mapOpen) return;
+      state.focusTrip = btn.dataset.trip;   // pan to this bus once the map is up
       $('toggle-map').click();
     });
 
@@ -1271,10 +1322,59 @@
       tickClock();
       if (state.screen === 'board') {
         load();
-        if (state.mapOpen) refreshVehicles();
+        refreshVehicles();
+        setVehiclePolling(true);   // resume the poll iOS froze while backgrounded
       }
     });
     window.addEventListener('online', () => { if (state.screen === 'board') load(); });
+
+    // Pull-to-refresh on the list. The board scrolls inside a fixed inner container, so the
+    // page never overscrolls and the browser's own pull-to-refresh can't trigger — this
+    // recreates the gesture: drag down from the top past a threshold to re-fetch.
+    (function pullToRefresh() {
+      const sc = $('board-scroll');
+      const ind = $('ptr');
+      const THRESH = 64, MAX = 90;
+      let startY = 0, dist = 0, pulling = false, busy = false;
+
+      const pullAmount = () => Math.min(MAX, dist * 0.5);
+
+      sc.addEventListener('touchstart', (e) => {
+        pulling = !busy && !state.mapOpen && sc.scrollTop <= 0;
+        startY = e.touches[0].clientY;
+        dist = 0;
+        if (pulling) sc.style.transition = 'none';   // track the finger 1:1 during the drag
+      }, { passive: true });
+
+      sc.addEventListener('touchmove', (e) => {
+        if (!pulling) return;
+        dist = e.touches[0].clientY - startY;
+        if (dist <= 0) { sc.style.transform = ''; ind.style.opacity = 0; return; }
+        const pull = pullAmount();
+        sc.style.transform = `translateY(${pull}px)`;
+        ind.style.opacity = Math.min(1, pull / THRESH);
+        if (e.cancelable) e.preventDefault();   // suppress native rubber-band
+      }, { passive: false });
+
+      const settle = async () => {
+        if (!pulling) return;
+        pulling = false;
+        const fire = pullAmount() >= THRESH;
+        sc.style.transition = 'transform 0.25s ease';
+        if (fire) {
+          busy = true;
+          sc.style.transform = 'translateY(44px)';
+          ind.style.opacity = 1;
+          try { await load(); await refreshVehicles(); } catch (_) {}
+          busy = false;
+        }
+        sc.style.transform = '';
+        ind.style.opacity = 0;
+        setTimeout(() => { sc.style.transition = ''; }, 260);
+      };
+      sc.addEventListener('touchend', settle);
+      sc.addEventListener('touchcancel', settle);
+    })();
 
     (async () => {
       try {
