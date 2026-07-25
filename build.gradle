@@ -1,3 +1,5 @@
+import org.apache.tools.ant.filters.ReplaceTokens
+
 plugins {
     id 'java'
     id 'org.springframework.boot' version '3.4.4'
@@ -24,6 +26,16 @@ dependencies {
     implementation 'com.google.protobuf:protobuf-java:3.25.3'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+// Bake the build version into the frontend badge and the /version resource
+// (from -PosmosisVersion=v<run> in CI; 'dev' for local builds).
+processResources {
+    def osmosisVersion = (project.findProperty('osmosisVersion') ?: 'dev').toString()
+    inputs.property('osmosisVersion', osmosisVersion)
+    filesMatching(['static/index.html', 'osmosis-version']) {
+        filter(ReplaceTokens, tokens: [OSMOSIS_VERSION: osmosisVersion])
+    }
 }
 
 tasks.named('test') {
