@@ -32,9 +32,11 @@ public class JourneyRouteService {
     private static final Pattern STOP_HREF = Pattern.compile("/stop/(NL:S:\\d+)");
     private static final int FETCH_TIMEOUT_MS = 10_000;
 
+    private static final int MAX_CACHE_ENTRIES = 1000;
+
     private final TransportProperties props;
+    // Keyed by (journeyDate, journeyId) — see stopSequence for why the date is part of the key.
     private final Map<String, List<String>> cache = new ConcurrentHashMap<>();
-    private volatile String cacheDate = "";
 
     public JourneyRouteService(TransportProperties props) {
         this.props = props;
@@ -42,18 +44,25 @@ public class JourneyRouteService {
 
     /** Ordered stop codes for a journey, or an empty list if it could not be fetched. */
     public List<String> stopSequence(String journeyId, String journeyDate) {
-        if (!journeyDate.equals(cacheDate)) {
-            cache.clear();
-            cacheDate = journeyDate;
-        }
-        List<String> cached = cache.get(journeyId);
+        String key = journeyDate + '\t' + journeyId;
+        List<String> cached = cache.get(key);
         if (cached != null) return cached;
 
         // Deliberately not computeIfAbsent: a failed fetch must not be cached, or a
         // single blip would hide that bus for the rest of the day. A concurrent
         // double-fetch is harmless.
         List<String> seq = fetch(journeyId, journeyDate);
-        if (!seq.isEmpty()) cache.put(journeyId, seq);
+        if (!seq.isEmpty()) {
+            // The key includes the date so the two dates in play across midnight coexist.
+            // The old design kept a single cacheDate and cleared the WHOLE cache on any
+            // date change; around 23:50-00:15 the drgl panels hold both today- and
+            // tomorrow-dated journeys, so every refresh alternated dates and wiped the
+            // cache twice per 15s poll — re-fetching every route from drgl at exactly the
+            // moment warmCaches exists to avoid. Bound growth with a coarse cap (a day is
+            // well under it; this clears at most once every several days).
+            if (cache.size() >= MAX_CACHE_ENTRIES) cache.clear();
+            cache.put(key, seq);
+        }
         return seq;
     }
 

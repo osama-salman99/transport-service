@@ -957,8 +957,15 @@
 
       // The stop you board at leads; the bus's own headsign is secondary — it only
       // helps you identify the bus at the kerb, and it does not describe your trip.
+      // Only a row with a live vehicle is tappable (opens the map). A non-live row is
+      // informational, so render it as a <div>, not a <button>: a button that does
+      // nothing is still focusable and announced as an actionable control to keyboard /
+      // screen-reader users. The .dep styling resets border/background/font, so a div
+      // looks identical.
+      const tag = live ? 'button' : 'div';
+      const typeAttr = live ? 'type="button"' : '';
       return `
-        <button type="button" class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
+        <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
           <span class="badge">${esc(d.lineNumber)}</span>
           <span class="dep-mid">
@@ -969,7 +976,7 @@
             <span class="dep-sub">${when} · ${esc(d.destination)}</span>
           </span>
           <span class="cnt ${urgency(m)}" data-epoch="${d.expectedEpochMs}">${countHtml(m)}</span>
-        </button>`;
+        </${tag}>`;
     }
 
     function render() {
@@ -1162,7 +1169,7 @@
           const colour = liveryHex(v.lineNumber);
           const dim = !mine.has(v.tripId);
           const prev = prevPos[v.tripId];
-          let brg = v.bearing || null;
+          let brg = (v.bearing != null) ? v.bearing : null;  // 0° (due north) is valid, not "missing"
           if (!brg) {
             brg = prev?.brg ?? null;
             if (prev) {
