@@ -202,10 +202,6 @@
     }
     .band:active { fill-opacity: 0.07; }
     .band.sel { fill-opacity: 0.12; }
-    /* A background-coloured casing behind every stop so the rails stop just short of the
-       interchange ring instead of a same-colour line merging into (and appearing to cross)
-       the half-and-half arc. It reads as a clean gap between track and marker. */
-    .stn .casing { fill: var(--bg); }
     .stn .dot {
       fill: var(--surface);
       stroke: var(--bus-blue);
@@ -876,6 +872,59 @@
         + `<tspan x="${x}" dy="17">${esc(m[2])}</tspan></text>`;
     }
 
+    // Is (px,py) on segment A-B? (segments are axis-aligned or 45°, endpoints exact.)
+    function segHasPoint(px, py, A, B) {
+      const cross = (B[0] - A[0]) * (py - A[1]) - (B[1] - A[1]) * (px - A[0]);
+      if (Math.abs(cross) > 0.5) return false;
+      return px >= Math.min(A[0], B[0]) - 0.5 && px <= Math.max(A[0], B[0]) + 0.5
+          && py >= Math.min(A[1], B[1]) - 0.5 && py <= Math.max(A[1], B[1]) + 0.5;
+    }
+
+    // Directions (deg, 0=east, 90=down, -90/270=up) the RED line leaves a node.
+    function redDirsAt(nx, ny) {
+      const out = [];
+      const push = (dx, dy) => {
+        const a = ((Math.atan2(dy, dx) * 180 / Math.PI) % 360 + 360) % 360;
+        if (!out.some((x) => Math.abs(x - a) < 1 || Math.abs(x - a) > 359)) out.push(a);
+      };
+      for (const rail of RAILS) {
+        if (rail.mode !== 'red') continue;
+        const pts = _pts(rail.points);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const A = pts[i], B = pts[i + 1];
+          if (!segHasPoint(nx, ny, A, B)) continue;
+          if (!(A[0] === nx && A[1] === ny)) push(A[0] - nx, A[1] - ny);
+          if (!(B[0] === nx && B[1] === ny)) push(B[0] - nx, B[1] - ny);
+        }
+      }
+      return out;
+    }
+
+    // Split a both-lines ring into a red arc that runs from the incoming red line round to the
+    // outgoing red line (the arc that faces east, where Express is laid), and a blue arc for the
+    // rest — so each colour flows straight out of its own track instead of a fixed half-circle.
+    function nodeArcs(nx, ny, r) {
+      let ds = redDirsAt(nx, ny);
+      if (ds.length !== 2) ds = [270, 90]; // fallback: red = east semicircle
+      const [a, b] = ds;
+      const spanAB = ((b - a) % 360 + 360) % 360;
+      const eDist = (m) => { const d = ((m % 360) + 360) % 360; return Math.min(d, 360 - d); };
+      let rs, re, rSpan;
+      if (eDist((a + spanAB / 2) % 360) <= eDist((b + (360 - spanAB) / 2) % 360)) {
+        rs = a; re = b; rSpan = spanAB;              // arc a->b faces east -> red
+      } else {
+        rs = b; re = a; rSpan = 360 - spanAB;
+      }
+      const P = (deg) => { const t = deg * Math.PI / 180;
+        return [(nx + r * Math.cos(t)).toFixed(2), (ny + r * Math.sin(t)).toFixed(2)]; };
+      const s = P(rs), e = P(re);
+      const rl = rSpan > 180 ? 1 : 0, bl = 360 - rSpan > 180 ? 1 : 0;
+      return {
+        red:  `M${s[0]},${s[1]} A${r},${r} 0 ${rl} 1 ${e[0]},${e[1]}`,
+        blue: `M${e[0]},${e[1]} A${r},${r} 0 ${bl} 1 ${s[0]},${s[1]}`,
+      };
+    }
+
     function drawNetwork() {
       const svg = $('net');
       svg.setAttribute('viewBox', '0 0 422 580');
@@ -934,11 +983,10 @@
                  : n.x + LABEL_GAP;
         // A both-lines stop gets a split frame: blue on the left half, red on the right,
         // drawn as two semicircle arcs over a plain white dot.
-        const dot = `<circle class="casing" cx="${n.x}" cy="${n.y}" r="${r + 3.5}"/>`
-          + `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/>`
-          + (n.both
-              ? `<path class="fr blue" d="M${n.x},${n.y-r} A${r},${r} 0 0 0 ${n.x},${n.y+r}"/>`
-                + `<path class="fr red"  d="M${n.x},${n.y-r} A${r},${r} 0 0 1 ${n.x},${n.y+r}"/>`
+        const arcs = n.both ? nodeArcs(n.x, n.y, r) : null;
+        const dot = `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/>`
+          + (arcs
+              ? `<path class="fr blue" d="${arcs.blue}"/><path class="fr red" d="${arcs.red}"/>`
               : '');
         html += `
           <g class="stn ${isSel(s) ? 'sel' : ''} ${n.hub ? 'hub' : ''} ${n.both ? 'both' : ''}"
