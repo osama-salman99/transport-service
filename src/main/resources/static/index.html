@@ -339,13 +339,29 @@
       font-weight: 800;
       cursor: pointer;
       box-shadow: var(--shadow);
+      /* Colour morphs between the two directions; a light press-in on tap. */
+      transition: background-color 0.4s ease, transform 0.12s ease;
     }
+    .dirpill:active { transform: scale(0.985); }
 
     .dirpill.to   { background: var(--to); }
     .dirpill.away { background: var(--away); }
-    .dirpill .swapicon { margin-left: auto; font-size: 1rem; opacity: 0.85; }
+    .dirpill .swapicon {
+      margin-left: auto;
+      font-size: 1rem;
+      opacity: 0.85;
+      display: inline-flex;
+      /* A little overshoot so the half-turn on each swap feels springy. */
+      transition: transform 0.5s cubic-bezier(0.34, 1.45, 0.5, 1);
+      will-change: transform;
+    }
+    /* The label cross-fades to its new direction rather than hard-cutting. */
+    #dirpill-txt { display: inline-block; transition: opacity 0.18s ease, transform 0.18s ease; }
+    .dirpill.swapping #dirpill-txt { opacity: 0; transform: translateY(-5px); }
 
-    .list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .list { display: flex; flex-direction: column; gap: 0.5rem; transition: opacity 0.22s ease, transform 0.22s ease; }
+    /* Cross-fade the board when the direction flips: old lifts+fades out, new fades back in. */
+    .list.reloading { opacity: 0; transform: translateY(8px); }
 
     .dep {
       display: grid;
@@ -977,11 +993,13 @@
     // ── 2. Direction ─────────────────────────────────────────────────────────
     $('back-map').addEventListener('click', goHome);
 
-    function chooseDirection(dir) {
+    function chooseDirection(dir, animate) {
       state.direction = dir;
       state.loaded = false;
       state.deps = [];
-      $('list').innerHTML = '<div class="empty">Laden…</div>';
+      // When toggling in place we keep the old board (dimmed by .reloading) and let the new
+      // one fade in over it; only a fresh entry from the direction screen shows "Laden…".
+      if (!animate) $('list').innerHTML = '<div class="empty">Laden…</div>';
       paintDirection();
       show('board');
       load();
@@ -1000,8 +1018,21 @@
       $('board-stops').textContent = state.selected.map(nameOf).join(' · ');
     }
 
+    let swapSpin = 0;
     $('dirpill').addEventListener('click', () => {
-      chooseDirection(state.direction === TO_STATION ? AWAY : TO_STATION);
+      const pill = $('dirpill');
+      if (pill.classList.contains('swapping')) return;   // ignore taps mid-swap
+      swapSpin += 180;
+      pill.querySelector('.swapicon').style.transform = `rotate(${swapSpin}deg)`;
+      pill.classList.add('swapping');           // fade the label out
+      $('list').classList.add('reloading');     // dim the old board
+      // Flip once the label has faded, so its text change is unseen; render() clears .reloading
+      // when the new board arrives (fallback clears it if the fetch stalls).
+      setTimeout(() => {
+        chooseDirection(state.direction === TO_STATION ? AWAY : TO_STATION, true);
+        pill.classList.remove('swapping');
+      }, 190);
+      setTimeout(() => $('list').classList.remove('reloading'), 1600);
     });
 
     $('back-dir').addEventListener('click', goHome);
@@ -1078,6 +1109,7 @@
 
     function render() {
       const list = $('list');
+      list.classList.remove('reloading');   // new board is here — fade it back in
       if (!state.deps.length) {
         const where = state.selected.map(nameOf).join(', ');
         const dir = state.direction === TO_STATION
