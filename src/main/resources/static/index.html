@@ -202,6 +202,10 @@
     }
     .band:active { fill-opacity: 0.07; }
     .band.sel { fill-opacity: 0.12; }
+    /* A background-coloured casing behind every stop so the rails stop just short of the
+       interchange ring instead of a same-colour line merging into (and appearing to cross)
+       the half-and-half arc. It reads as a clean gap between track and marker. */
+    .stn .casing { fill: var(--bg); }
     .stn .dot {
       fill: var(--surface);
       stroke: var(--bus-blue);
@@ -887,7 +891,8 @@
                  : n.x + LABEL_GAP;
         // A both-lines stop gets a split frame: blue on the left half, red on the right,
         // drawn as two semicircle arcs over a plain white dot.
-        const dot = `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/>`
+        const dot = `<circle class="casing" cx="${n.x}" cy="${n.y}" r="${r + 3.5}"/>`
+          + `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/>`
           + (n.both
               ? `<path class="fr blue" d="M${n.x},${n.y-r} A${r},${r} 0 0 0 ${n.x},${n.y+r}"/>`
                 + `<path class="fr red"  d="M${n.x},${n.y-r} A${r},${r} 0 0 1 ${n.x},${n.y+r}"/>`
