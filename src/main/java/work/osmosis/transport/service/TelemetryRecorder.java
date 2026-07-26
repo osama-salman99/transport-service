@@ -1,0 +1,139 @@
+package work.osmosis.transport.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import work.osmosis.transport.model.VehicleInfo;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.zip.GZIPOutputStream;
+
+import static java.nio.file.StandardOpenOption.APPEND;
+import static java.nio.file.StandardOpenOption.CREATE;
+
+/**
+ * Records the raw material for a future ETA model: the live position of every tracked bus, and
+ * the schedule + delay showing on each stop's panel, both sampled over time. From these two
+ * append-only streams an offline job can reconstruct, for any (journey, stop), the actual arrival
+ * time and the features leading up to it — with no historical archive to license.
+ *
+ * <p>Written as daily JSONL under {@code transport.recording.dir} (a dir that survives deploys),
+ * old days gzipped and pruned. Everything here is best-effort: a failed sample must never disturb
+ * the board, which is the product.
+ */
+@Service
+public class TelemetryRecorder {
+
+    private static final Logger log = LoggerFactory.getLogger(TelemetryRecorder.class);
+    private static final DateTimeFormatter DAY =
+            DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("Europe/Amsterdam"));
+
+    private final GtfsRtService gtfs;
+    private final OvapiService ovapi;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private final boolean enabled;
+    private final Path dir;
+    private final int retentionDays;
+
+    public TelemetryRecorder(GtfsRtService gtfs, OvapiService ovapi,
+                             @Value("${transport.recording.enabled:true}") boolean enabled,
+                             @Value("${transport.recording.dir:data}") String dir,
+                             @Value("${transport.recording.retention-days:60}") int retentionDays) {
+        this.gtfs = gtfs;
+        this.ovapi = ovapi;
+        this.enabled = enabled;
+        this.dir = Path.of(dir);
+        this.retentionDays = retentionDays;
+    }
+
+    private record PosRow(long t, String trip, String line, double lat, double lon, float brg, float spd) {}
+    private record BoardRow(long t, String stop, String trip, String jdate, String line,
+                            String dest, String sched, String exp, int delay) {}
+
+    /** Live positions: the model input — where each bus actually is, moment to moment. */
+    @Scheduled(initialDelay = 10_000, fixedDelayString = "${transport.recording.position-interval-ms:15000}")
+    public void recordPositions() {
+        if (!enabled) return;
+        List<VehicleInfo> vehicles = gtfs.getOpVehicles();
+        if (vehicles.isEmpty()) return;
+        long t = System.currentTimeMillis();
+        StringBuilder sb = new StringBuilder();
+        for (VehicleInfo v : vehicles) {
+            appendJson(sb, new PosRow(t, v.tripId(), v.lineNumber(),
+                    v.latitude(), v.longitude(), v.bearing(), v.speed()));
+        }
+        append("positions", sb);
+    }
+
+    /** Schedule + live delay per journey per stop: the baseline, and the arrival ground truth. */
+    @Scheduled(initialDelay = 20_000, fixedDelayString = "${transport.recording.board-interval-ms:60000}")
+    public void recordBoard() {
+        if (!enabled) return;
+        List<OvapiService.PanelSnapshot> panels = ovapi.snapshotPanels();
+        if (panels.isEmpty()) return;
+        long t = System.currentTimeMillis();
+        StringBuilder sb = new StringBuilder();
+        for (OvapiService.PanelSnapshot p : panels) {
+            appendJson(sb, new BoardRow(t, p.stopCode(), p.journeyId(), p.journeyDate(),
+                    p.lineNumber(), p.destination(), p.scheduledTime(), p.expectedTime(), p.delayMinutes()));
+        }
+        append("board", sb);
+    }
+
+    /** Gzip finished days and drop anything past the retention window. */
+    @Scheduled(initialDelay = 120_000, fixedDelay = 6 * 3_600_000L)
+    public void compact() {
+        if (!enabled || !Files.isDirectory(dir)) return;
+        String today = DAY.format(Instant.now());
+        long cutoff = System.currentTimeMillis() - retentionDays * 86_400_000L;
+        try (var files = Files.list(dir)) {
+            files.forEach(p -> {
+                String n = p.getFileName().toString();
+                try {
+                    if (n.endsWith(".jsonl") && !n.contains(today)) gzip(p);
+                    else if (n.endsWith(".gz") && Files.getLastModifiedTime(p).toMillis() < cutoff) Files.delete(p);
+                } catch (IOException e) { log.warn("compact {} failed: {}", n, e.getMessage()); }
+            });
+        } catch (IOException e) {
+            log.warn("recording compaction failed: {}", e.getMessage());
+        }
+    }
+
+    private void appendJson(StringBuilder sb, Object row) {
+        try {
+            sb.append(mapper.writeValueAsString(row)).append('\n');
+        } catch (Exception e) { /* skip a single bad row */ }
+    }
+
+    private synchronized void append(String prefix, StringBuilder content) {
+        if (content.length() == 0) return;
+        try {
+            Files.createDirectories(dir);
+            Path f = dir.resolve(prefix + "-" + DAY.format(Instant.now()) + ".jsonl");
+            Files.writeString(f, content, CREATE, APPEND);
+        } catch (IOException e) {
+            log.warn("recording {} failed: {}", prefix, e.getMessage());
+        }
+    }
+
+    private void gzip(Path src) throws IOException {
+        Path gz = src.resolveSibling(src.getFileName() + ".gz");
+        try (var in = Files.newInputStream(src);
+             OutputStream out = new GZIPOutputStream(Files.newOutputStream(gz, CREATE))) {
+            in.transferTo(out);
+        }
+        Files.delete(src);
+        log.info("recording: gzipped {} -> {}", src.getFileName(), gz.getFileName());
+    }
+}

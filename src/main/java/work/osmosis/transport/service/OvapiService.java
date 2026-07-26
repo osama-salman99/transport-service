@@ -176,6 +176,30 @@ public class OvapiService {
         return new BoardResponse(stops, dir, out.stream().limit(props.getMaxResults()).toList());
     }
 
+    /** One journey as it currently appears on a stop's panel — for the ETA training recorder. */
+    public record PanelSnapshot(String stopCode, String journeyId, String journeyDate,
+                                String lineNumber, String destination,
+                                String scheduledTime, String expectedTime, int delayMinutes) {}
+
+    /**
+     * A flat snapshot of every journey currently on every tracked stop's panel (both directions),
+     * read from the warm cache. Feeds the recorder that logs schedule + live delay over time so an
+     * ETA model can later be trained against actual arrivals.
+     */
+    public List<PanelSnapshot> snapshotPanels() {
+        ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
+        List<PanelSnapshot> out = new ArrayList<>();
+        for (Stop stop : props.getStops()) {
+            for (JourneyAtStop j : panel(stop.code(), now).values()) {
+                out.add(new PanelSnapshot(stop.code(), j.journeyId(), j.journeyDate(),
+                        j.lineNumber(), j.destination(),
+                        j.scheduledTime().format(TIME_FMT), j.expectedTime().format(TIME_FMT),
+                        j.delayMinutes()));
+            }
+        }
+        return out;
+    }
+
     private record Pending(Stop stop, JourneyAtStop journey) {}
 
     private record CachedPanel(Map<String, JourneyAtStop> journeys, long expiresAt) {}

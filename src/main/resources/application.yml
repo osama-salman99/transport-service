@@ -20,6 +20,15 @@ management:
 transport:
   drgl:
     base-url: https://drgl.nl
+  # Records live bus positions + schedule/delay over time, to build a training set for a
+  # future live-location ETA model (no historical archive is freely licensable). Daily JSONL
+  # under `dir` (survives deploys), gzipped after the day ends and pruned past retention.
+  recording:
+    enabled: true
+    dir: data
+    position-interval-ms: 15000
+    board-interval-ms: 60000
+    retention-days: 60
   # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
   panel-cache-ms: 12000
   max-results: 12
