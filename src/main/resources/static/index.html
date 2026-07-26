@@ -760,7 +760,7 @@
       { mode: 'blue', points: '214,496 174,456 174,160' },         // 24 branch, up the Buitenweg
       { mode: 'blue', points: '214,454 246,422 246,276 214,244' }, // corner via Het Kloostererf (23/25)
       { mode: 'red',  points: '214,538 214,454' },                 // station -> Lange Gracht (32)
-      { mode: 'red',  points: '214,244 246,276 246,370' },         // Weideweg -> Het Kloostererf (31/32), then east off-map
+      { mode: 'red',  points: '214,454 246,422 246,276 214,244' }, // the bulge: both reds up to Het Kloostererf, then east off-map (see LEAVES)
       { mode: 'red',  points: '214,244 214,34' },                  // Weideweg -> Bergveld (31)
     ];
 
@@ -909,23 +909,16 @@
       const norm = (m) => ((m % 360) + 360) % 360;
       const eDist = (m) => { const d = norm(m); return Math.min(d, 360 - d); };
       let ds = redDirsAt(nx, ny);
+      // One touch (a terminus/leaf like Bergveld or Heuvelstad) or none: red takes the east half,
+      // which lines up with the red rail (and its fade) running along the east side.
+      if (ds.length !== 2) ds = [270, 90];
       let rs, re, rSpan;
-      if (ds.length === 1) {
-        // Red only touches one track: cap a quarter-arc from that exit toward the east side
-        // (where Express is laid), so it hugs its own line and never overlaps a blue branch.
-        const d = norm(ds[0]);
-        if (eDist(norm(d + 45)) <= eDist(norm(d - 45))) { rs = d; re = norm(d + 90); }
-        else { rs = norm(d - 90); re = d; }
-        rSpan = 90;
+      const [a, b] = ds;
+      const spanAB = norm(b - a);
+      if (eDist(norm(a + spanAB / 2)) <= eDist(norm(b + (360 - spanAB) / 2))) {
+        rs = a; re = b; rSpan = spanAB;              // arc a->b faces east -> red
       } else {
-        if (ds.length !== 2) ds = [270, 90]; // fallback: red = east semicircle
-        const [a, b] = ds;
-        const spanAB = norm(b - a);
-        if (eDist(norm(a + spanAB / 2)) <= eDist(norm(b + (360 - spanAB) / 2))) {
-          rs = a; re = b; rSpan = spanAB;            // arc a->b faces east -> red
-        } else {
-          rs = b; re = a; rSpan = 360 - spanAB;
-        }
+        rs = b; re = a; rSpan = 360 - spanAB;
       }
       const P = (deg) => { const t = deg * Math.PI / 180;
         return [(nx + r * Math.cos(t)).toFixed(2), (ny + r * Math.sin(t)).toFixed(2)]; };
