@@ -752,6 +752,15 @@
       { mode: 'red',  points: '214,244 214,34' },                  // Weideweg -> Bergveld (31)
     ];
 
+    // Rail ends where the corridor keeps going off-map: draw a short stub past the stop that
+    // fades out, so the line reads as "continues beyond" rather than dead-ending. Heuvelstad
+    // Station is the hub, not a leaf, so it gets none. Both current leaves continue upward.
+    const LEAF_LEN = 30;
+    const LEAVES = [
+      { x: SPINE_X, y: 34,  lines: ['blue', 'red'] }, // Bergveld -> north
+      { x: LEFT_X,  y: 160, lines: ['blue'] },        // Buitenweg -> Heuveldijk (24)
+    ];
+
     const state = {
       stops: [],
       selected: [],
@@ -859,11 +868,29 @@
       const drawn = state.stops.filter((s) => NODES[s.code]);
       const isSel = (s) => state.selected.includes(s.code);
 
+      // Fading continuation stubs past the leaf stops: a gradient that holds the livery solid
+      // to just past the ring, then fades to nothing, so the line reads as "keeps going".
+      const fadeDefs = LEAVES.map((lf, i) => lf.lines.map((col) => {
+        const c = col === 'red' ? 'var(--bus-red)' : 'var(--bus-blue)';
+        return `<linearGradient id="leaf${i}${col}" gradientUnits="userSpaceOnUse"
+                  x1="0" y1="${lf.y}" x2="0" y2="${lf.y - LEAF_LEN}">
+                  <stop offset="0" stop-color="${c}" stop-opacity="1"/>
+                  <stop offset="0.5" stop-color="${c}" stop-opacity="1"/>
+                  <stop offset="1" stop-color="${c}" stop-opacity="0"/>
+                </linearGradient>`;
+      }).join('')).join('');
+      const leafStubs = LEAVES.map((lf, i) => lf.lines.map((col) => {
+        const x = col === 'red' ? lf.x + RW / 4 : lf.x;
+        const w = col === 'red' ? RW / 2 : RW;
+        return `<line class="rail" x1="${x}" y1="${lf.y}" x2="${x}" y2="${lf.y - LEAF_LEN}"
+                  stroke="url(#leaf${i}${col})" style="stroke-width:${w}px"/>`;
+      }).join('')).join('');
+
       // Three layers, bottom to top: the tap/selection bands, then the rails, then the
       // stops. The row — not the dot — is the tap target, because the dot is far too
       // small on a phone and a full-width band can't be ambiguous when a row holds
       // exactly one stop. The band is aria-hidden; the group below is the real control.
-      let html = `<g class="bands">` + drawn.map((s) => `
+      let html = `<defs>${fadeDefs}</defs><g class="bands">` + drawn.map((s) => `
           <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
                 x="6" y="${NODES[s.code].y - 20}" width="410" height="40" rx="10"/>`).join('') + `</g>`;
 
@@ -879,7 +906,7 @@
           <text x="72" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
           <line x1="250" y1="568" x2="274" y2="568" class="rail rail-red" stroke-width="6"/>
           <text x="282" y="573" class="legend-txt">Express 31 · 32</text>
-        </g>`;
+        </g>` + leafStubs;
 
       for (const s of drawn) {
         const n = NODES[s.code];
