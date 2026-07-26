@@ -1,7 +1,7 @@
 {
   "name": "Heuvelstad Transit",
   "short_name": "Transit",
-  "description": "Bus 21 & 22 — Lange Gracht ↔ Hof van Heuvel",
+  "description": "Live bus departures for the Heuvelstad Station ↔ Bergveld corridor.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

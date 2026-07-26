@@ -758,7 +758,6 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     // Bump on every deploy: shown in the ?debug badge to confirm the phone is on the latest
     // build and not a stale in-memory tab (a recurring gotcha on iOS).
-    const BUILD = 'v40';
     const DEBUG = location.search.includes('debug');
 
     function show(screen) {
@@ -772,14 +771,9 @@
       if (screen !== 'board') setVehiclePolling(false);
     }
 
-    // ?debug pins a small build tag in the corner, so a stale cached page is obvious on device.
-    if (DEBUG) {
-      const badge = document.createElement('div');
-      badge.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;background:rgba(0,0,0,.85);'
-        + 'color:#4ade80;font:11px ui-monospace,monospace;padding:5px 8px;border-radius:6px;pointer-events:none;';
-      badge.textContent = `BUILD ${BUILD}`;
-      document.body.appendChild(badge);
-    }
+    // The build tag lives in the always-on version badge (#osmosis-ver, bottom-left), which reads
+    // the server-injected version and goes red when this tab is stale — so the old manual ?debug
+    // "BUILD v40" badge (hand-bumped, 7 releases behind) was redundant and misleading; removed.
 
     // Returning to the map always starts a clean pick — no stop stays checked, whenever
     // the map is opened, from either back button or first load. Both back buttons land
