@@ -19,5 +19,9 @@ public record Departure(
             disagree with the on-screen clock (a plain second-truncated diff went off by one). */
         long expectedEpochMs,
         String journeyId,
-        String journeyDate
+        String journeyDate,
+        /** Model-predicted whole-minutes until the bus reaches this stop, from its live location.
+            null when there is no live vehicle or no trained model yet — the UI renders that as
+            "N/A". Serialised as JSON null so the frontend can tell "no prediction" from a real 0. */
+        Integer etaMinutes
 ) {}

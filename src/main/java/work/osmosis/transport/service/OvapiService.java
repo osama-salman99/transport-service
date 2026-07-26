@@ -63,6 +63,7 @@ public class OvapiService {
 
     private final TransportProperties props;
     private final JourneyRouteService routes;
+    private final EtaService eta;
     private final Map<String, CachedPanel> panelCache = new ConcurrentHashMap<>();
     // In-flight panel fetches so concurrent board loads / warmCaches share one drgl request.
     private final Map<String, CompletableFuture<Map<String, JourneyAtStop>>> panelInflight =
@@ -73,9 +74,10 @@ public class OvapiService {
     private volatile long lastGoodScrapeAt = System.currentTimeMillis();
     private volatile boolean staleWarned = false;
 
-    public OvapiService(TransportProperties props, JourneyRouteService routes) {
+    public OvapiService(TransportProperties props, JourneyRouteService routes, EtaService eta) {
         this.props = props;
         this.routes = routes;
+        this.eta = eta;
     }
 
     /** Milliseconds since a stop panel last returned real departures. */
@@ -332,7 +334,9 @@ public class OvapiService {
                 (int) Duration.between(now, j.expectedTime()).toMinutes(),
                 j.expectedTime().toInstant().toEpochMilli(),
                 j.journeyId(),
-                j.journeyDate()
+                j.journeyDate(),
+                eta.etaMinutes(j.journeyId(), stop.code(), j.lineNumber(),
+                        j.delayMinutes(), j.expectedTime().toInstant().toEpochMilli())
         );
     }
 

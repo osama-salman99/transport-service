@@ -429,6 +429,30 @@
     .dep-sub .late { color: var(--bus-red); font-weight: 700; }
     .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
 
+    /* Live-location ETA: its own labelled line under the schedule, so it reads as a distinct,
+       model-provided estimate and never crowds the countdown on the right. */
+    .dep-eta {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 0.3rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .eta-label {
+      flex: none;
+      font-size: 0.6rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #fff;
+      background: var(--livery, var(--bus-blue));
+      padding: 0.12rem 0.4rem;
+      border-radius: 5px;
+      opacity: 0.92;
+    }
+    .eta-val { font-size: 0.9rem; font-weight: 800; color: var(--text); }
+    .eta-val.na { color: var(--text-mute); font-weight: 700; letter-spacing: 0.02em; }
+
     .live {
       width: 7px; height: 7px; border-radius: 50%;
       background: var(--to);
@@ -971,6 +995,16 @@
       return `<span class="n">${m}</span><span class="u">min</span>`;
     }
 
+    // The live-location ETA line. `eta` is whole minutes from the model, or null → "N/A".
+    function etaLine(eta) {
+      const na = eta == null;
+      const val = na ? 'N/A' : (eta <= 0 ? 'nu' : `~${eta} min`);
+      return `<span class="dep-eta">`
+        + `<span class="eta-label">Live&nbsp;ETA</span>`
+        + `<span class="eta-val${na ? ' na' : ''}">${val}</span>`
+        + `</span>`;
+    }
+
     function depHtml(d) {
       const m = minsLeft(d);
       const live = state.liveTrips.has(d.journeyId);
@@ -990,6 +1024,10 @@
       // looks identical.
       const tag = live ? 'button' : 'div';
       const typeAttr = live ? 'type="button"' : '';
+      // Live-location ETA (an ML estimate of when the bus actually reaches your stop), shown only
+      // on rows with a live bus — the only rows it can apply to. Until the model is trained it is
+      // null and reads "N/A". It's a distinct, labelled line so it never crowds the countdown.
+      const etaHtml = live ? etaLine(d.etaMinutes) : '';
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
@@ -1000,6 +1038,7 @@
               ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
             <span class="dep-sub">${when} · ${esc(d.destination)}</span>
+            ${etaHtml}
           </span>
           <span class="cnt ${urgency(m)}" data-epoch="${d.expectedEpochMs}">${countHtml(m)}</span>
         </${tag}>`;

@@ -15,7 +15,10 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.zip.GZIPOutputStream;
 
 import static java.nio.file.StandardOpenOption.APPEND;
@@ -108,6 +111,69 @@ public class TelemetryRecorder {
         } catch (IOException e) {
             log.warn("recording compaction failed: {}", e.getMessage());
         }
+    }
+
+    /**
+     * A cheap summary of what's been recorded so far — day coverage, file counts, bytes, and the
+     * current day's row counts. Public and un-walled like the rest of the board, so an external
+     * check (e.g. a scheduled reminder that can't reach the VPS) can report real progress toward
+     * having enough data to train the ETA model. Only the current day's file is line-counted;
+     * gzipped days report bytes only.
+     */
+    public Map<String, Object> stats() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("enabled", enabled);
+        out.put("dir", dir.toString());
+
+        List<Path> all = List.of();
+        if (Files.isDirectory(dir)) {
+            try (var s = Files.list(dir)) {
+                all = s.toList();
+            } catch (IOException e) {
+                log.warn("recording stats list failed: {}", e.getMessage());
+            }
+        }
+        out.put("positions", streamStats(all, "positions"));
+        out.put("board", streamStats(all, "board"));
+
+        List<String> days = all.stream()
+                .map(this::dayOf).filter(Objects::nonNull)
+                .distinct().sorted().toList();
+        out.put("days", days.size());
+        out.put("firstDay", days.isEmpty() ? null : days.get(0));
+        out.put("lastDay", days.isEmpty() ? null : days.get(days.size() - 1));
+        return out;
+    }
+
+    private Map<String, Object> streamStats(List<Path> all, String prefix) {
+        List<Path> files = all.stream()
+                .filter(p -> p.getFileName().toString().startsWith(prefix + "-"))
+                .sorted().toList();
+        long bytes = 0;
+        for (Path p : files) {
+            try { bytes += Files.size(p); } catch (IOException ignored) { /* skip */ }
+        }
+        Path latest = files.isEmpty() ? null : files.get(files.size() - 1);
+        Integer latestRows = null;
+        if (latest != null && latest.getFileName().toString().endsWith(".jsonl")) {
+            try (var lines = Files.lines(latest)) {
+                latestRows = (int) lines.count();
+            } catch (IOException ignored) { /* leave null */ }
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("files", files.size());
+        m.put("bytes", bytes);
+        m.put("latestFile", latest == null ? null : latest.getFileName().toString());
+        m.put("latestRows", latestRows);
+        return m;
+    }
+
+    private static final java.util.regex.Pattern DAY_IN_NAME =
+            java.util.regex.Pattern.compile("-(\\d{8})\\.");
+
+    private String dayOf(Path p) {
+        var m = DAY_IN_NAME.matcher(p.getFileName().toString());
+        return m.find() ? m.group(1) : null;
     }
 
     private void appendJson(StringBuilder sb, Object row) {
