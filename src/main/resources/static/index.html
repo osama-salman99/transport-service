@@ -745,7 +745,7 @@
       'NL:S:25246': { x: SPINE_X, y: 244, both: true },            // Weideweg
       'NL:S:44274': { x: LEFT_X,  y: 286 },                        // Tuinstraat
       'NL:S:87427': { x: LEFT_X,  y: 328 },                        // Wagenmakersstraat
-      'NL:S:31802': { x: RIGHT_X, y: 370, both: true },            // Het Kloostererf
+      'NL:S:31802': { x: RIGHT_X, y: 370, both: true, labelDy: -15 }, // Het Kloostererf (label lifted to clear the east fade)
       'NL:S:39871': { x: SPINE_X, y: 412, clearBulge: true },      // Kruidstraat (dodges the bulge)
       'NL:S:32315': { x: SPINE_X, y: 454, both: true },            // Lange Gracht
       'NL:S:92132': { x: SPINE_X, y: 496 },                        // Merelstraat
@@ -760,17 +760,19 @@
       { mode: 'blue', points: '214,496 174,456 174,160' },         // 24 branch, up the Buitenweg
       { mode: 'blue', points: '214,454 246,422 246,276 214,244' }, // corner via Het Kloostererf (23/25)
       { mode: 'red',  points: '214,538 214,454' },                 // station -> Lange Gracht (32)
-      { mode: 'red',  points: '214,454 246,422 246,276 214,244' }, // the corner bulge (31/32)
+      { mode: 'red',  points: '214,244 246,276 246,370' },         // Weideweg -> Het Kloostererf (31/32), then east off-map
       { mode: 'red',  points: '214,244 214,34' },                  // Weideweg -> Bergveld (31)
     ];
 
     // Rail ends where the corridor keeps going off-map: draw a short stub past the stop that
     // fades out, so the line reads as "continues beyond" rather than dead-ending. Heuvelstad
-    // Station is the hub, not a leaf, so it gets none. Both current leaves continue upward.
+    // Station is the hub, not a leaf, so it gets none. `dx,dy` is the unit direction the stub
+    // heads; `split` draws a divider down a single-colour stub to show it carries two lines.
     const LEAF_LEN = 30;
     const LEAVES = [
-      { x: SPINE_X, y: 34,  lines: ['blue', 'red'] }, // Bergveld -> north
-      { x: LEFT_X,  y: 160, lines: ['blue'] },        // Buitenweg -> Heuveldijk (24)
+      { x: SPINE_X, y: 34,  dx: 0, dy: -1, lines: ['blue', 'red'] },        // Bergveld -> north
+      { x: LEFT_X,  y: 160, dx: 0, dy: -1, lines: ['blue'] },               // Buitenweg -> Heuveldijk (24)
+      { x: RIGHT_X, y: 370, dx: 1, dy: 0,  lines: ['red'], split: true },   // Het Kloostererf -> east (31 + 32)
     ];
 
     const state = {
@@ -904,16 +906,26 @@
     // outgoing red line (the arc that faces east, where Express is laid), and a blue arc for the
     // rest — so each colour flows straight out of its own track instead of a fixed half-circle.
     function nodeArcs(nx, ny, r) {
+      const norm = (m) => ((m % 360) + 360) % 360;
+      const eDist = (m) => { const d = norm(m); return Math.min(d, 360 - d); };
       let ds = redDirsAt(nx, ny);
-      if (ds.length !== 2) ds = [270, 90]; // fallback: red = east semicircle
-      const [a, b] = ds;
-      const spanAB = ((b - a) % 360 + 360) % 360;
-      const eDist = (m) => { const d = ((m % 360) + 360) % 360; return Math.min(d, 360 - d); };
       let rs, re, rSpan;
-      if (eDist((a + spanAB / 2) % 360) <= eDist((b + (360 - spanAB) / 2) % 360)) {
-        rs = a; re = b; rSpan = spanAB;              // arc a->b faces east -> red
+      if (ds.length === 1) {
+        // Red only touches one track: cap a quarter-arc from that exit toward the east side
+        // (where Express is laid), so it hugs its own line and never overlaps a blue branch.
+        const d = norm(ds[0]);
+        if (eDist(norm(d + 45)) <= eDist(norm(d - 45))) { rs = d; re = norm(d + 90); }
+        else { rs = norm(d - 90); re = d; }
+        rSpan = 90;
       } else {
-        rs = b; re = a; rSpan = 360 - spanAB;
+        if (ds.length !== 2) ds = [270, 90]; // fallback: red = east semicircle
+        const [a, b] = ds;
+        const spanAB = norm(b - a);
+        if (eDist(norm(a + spanAB / 2)) <= eDist(norm(b + (360 - spanAB) / 2))) {
+          rs = a; re = b; rSpan = spanAB;            // arc a->b faces east -> red
+        } else {
+          rs = b; re = a; rSpan = 360 - spanAB;
+        }
       }
       const P = (deg) => { const t = deg * Math.PI / 180;
         return [(nx + r * Math.cos(t)).toFixed(2), (ny + r * Math.sin(t)).toFixed(2)]; };
@@ -935,21 +947,34 @@
 
       // Fading continuation stubs past the leaf stops: a gradient that holds the livery solid
       // to just past the ring, then fades to nothing, so the line reads as "keeps going".
-      const fadeDefs = LEAVES.map((lf, i) => lf.lines.map((col) => {
-        const c = col === 'red' ? 'var(--bus-red)' : 'var(--bus-blue)';
-        return `<linearGradient id="leaf${i}${col}" gradientUnits="userSpaceOnUse"
-                  x1="0" y1="${lf.y}" x2="0" y2="${lf.y - LEAF_LEN}">
-                  <stop offset="0" stop-color="${c}" stop-opacity="1"/>
-                  <stop offset="0.5" stop-color="${c}" stop-opacity="1"/>
-                  <stop offset="1" stop-color="${c}" stop-opacity="0"/>
-                </linearGradient>`;
-      }).join('')).join('');
-      const leafStubs = LEAVES.map((lf, i) => lf.lines.map((col) => {
-        const x = col === 'red' ? lf.x + RW / 4 : lf.x;
-        const w = col === 'red' ? RW / 2 : RW;
-        return `<line class="rail" x1="${x}" y1="${lf.y}" x2="${x}" y2="${lf.y - LEAF_LEN}"
-                  stroke="url(#leaf${i}${col})" style="stroke-width:${w}px"/>`;
-      }).join('')).join('');
+      const fade = (id, c, x, y, x2, y2) =>
+        `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x}" y1="${y}" x2="${x2}" y2="${y2}">
+           <stop offset="0" stop-color="${c}" stop-opacity="1"/>
+           <stop offset="0.5" stop-color="${c}" stop-opacity="1"/>
+           <stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
+      const fadeDefs = LEAVES.map((lf, i) => {
+        const x2 = lf.x + lf.dx * LEAF_LEN, y2 = lf.y + lf.dy * LEAF_LEN;
+        let d = lf.lines.map((col) =>
+          fade(`leaf${i}${col}`, col === 'red' ? 'var(--bus-red)' : 'var(--bus-blue)', lf.x, lf.y, x2, y2)).join('');
+        if (lf.split) d += fade(`leaf${i}div`, 'var(--bg)', lf.x, lf.y, x2, y2);
+        return d;
+      }).join('');
+      const leafStubs = LEAVES.map((lf, i) => {
+        const x2 = lf.x + lf.dx * LEAF_LEN, y2 = lf.y + lf.dy * LEAF_LEN;
+        const shared = lf.lines.length > 1;
+        // right-hand normal of travel, for offsetting red alongside blue on a shared stub
+        const rnx = -lf.dy, rny = lf.dx;
+        let s = lf.lines.map((col) => {
+          const o = shared && col === 'red' ? RW / 4 : 0;
+          const w = shared && col === 'red' ? RW / 2 : RW;
+          return `<line class="rail" x1="${lf.x + rnx * o}" y1="${lf.y + rny * o}" x2="${x2 + rnx * o}" y2="${y2 + rny * o}"
+                    stroke="url(#leaf${i}${col})" style="stroke-width:${w}px"/>`;
+        }).join('');
+        // A single-colour stub carrying two lines gets a thin background-coloured divider.
+        if (lf.split) s += `<line class="rail" x1="${lf.x}" y1="${lf.y}" x2="${x2}" y2="${y2}"
+                    stroke="url(#leaf${i}div)" style="stroke-width:1.6px"/>`;
+        return s;
+      }).join('');
 
       // Three layers, bottom to top: the tap/selection bands, then the rails, then the
       // stops. The row — not the dot — is the tap target, because the dot is far too
@@ -993,7 +1018,7 @@
              data-code="${esc(s.code)}" role="button" tabindex="0"
              aria-pressed="${isSel(s)}" aria-label="${esc(s.name)}">
             ${dot}
-            ${labelSvg(s.name, lx, left ? 'end' : 'start', n.y)}
+            ${labelSvg(s.name, lx, left ? 'end' : 'start', n.y + (n.labelDy || 0))}
           </g>`;
       }
       svg.innerHTML = html;
