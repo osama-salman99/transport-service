@@ -31,6 +31,12 @@ public class GtfsRtService {
     private static final Logger log = LoggerFactory.getLogger(GtfsRtService.class);
     private static final String FEED_URL = "https://gtfs.ovapi.nl/nl/vehiclePositions.pb";
     private static final long CACHE_TTL_MS = 3_000;
+    // ovapi rate-limits GETs on this feed (~3/min); the 15s recorder poll out-runs it, so a large
+    // fraction of fetches come back 429. Re-hitting it every CACHE_TTL_MS then just keeps us pinned
+    // at the limit -- back off far longer on a 429 so we stop hammering and ovapi's window resets.
+    // (What callers get during the backoff is the last-good snapshot either way, so this changes no
+    // recorded/displayed data -- it only cuts the futile requests, which lets us recover sooner.)
+    private static final long RATE_LIMIT_BACKOFF_MS = 45_000;
 
     private final RestTemplate restTemplate;
     private final Set<String> trackedPrefixes;
@@ -61,7 +67,10 @@ public class GtfsRtService {
             log.warn("GTFS-RT fetch failed: {}", e.getMessage());
             // Negative-cache the failure too: otherwise cacheExpiry never advances during an
             // upstream outage and every client poll (~15s) re-hits the dead feed with no backoff.
-            cacheExpiry = now + CACHE_TTL_MS;
+            // A 429 is ovapi rate-limiting us -- back off far longer so we stop tripping it.
+            boolean rateLimited = e instanceof org.springframework.web.client.HttpClientErrorException hce
+                    && hce.getStatusCode().value() == 429;
+            cacheExpiry = now + (rateLimited ? RATE_LIMIT_BACKOFF_MS : CACHE_TTL_MS);
         }
         return cachedVehicles;
     }
