@@ -64,12 +64,18 @@ public class GtfsRtService {
                 log.debug("GTFS-RT: {} OP vehicles", vehicles.size());
             }
         } catch (Exception e) {
-            log.warn("GTFS-RT fetch failed: {}", e.getMessage());
             // Negative-cache the failure too: otherwise cacheExpiry never advances during an
             // upstream outage and every client poll (~15s) re-hits the dead feed with no backoff.
             // A 429 is ovapi rate-limiting us -- back off far longer so we stop tripping it.
             boolean rateLimited = e instanceof org.springframework.web.client.HttpClientErrorException hce
                     && hce.getStatusCode().value() == 429;
+            if (rateLimited) {
+                // Expected and already handled (we back off and serve last-good), so don't WARN-spam
+                // the journal ~30x/hour with ovapi's full HTML 429 body -- it drowns out real warnings.
+                log.debug("GTFS-RT rate-limited (429); backing off {}ms", RATE_LIMIT_BACKOFF_MS);
+            } else {
+                log.warn("GTFS-RT fetch failed: {}", e.getMessage());
+            }
             cacheExpiry = now + (rateLimited ? RATE_LIMIT_BACKOFF_MS : CACHE_TTL_MS);
         }
         return cachedVehicles;
@@ -99,7 +105,7 @@ public class GtfsRtService {
     private void parseEntity(byte[] bytes, List<VehicleInfo> out) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
         String tripId = null;
-        float lat = Float.NaN, lon = 0, bearing = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0, speed = 0;
 
         while (!in.isAtEnd()) {
             int tag = in.readTag();
@@ -108,7 +114,7 @@ public class GtfsRtService {
                 tripId = in.readString();
             } else if (field == 4 && wireOf(tag) == 2) { // vehicle position
                 float[] pos = readPosition(in.readByteArray());
-                if (pos != null) { lat = pos[0]; lon = pos[1]; bearing = pos[2]; }
+                if (pos != null) { lat = pos[0]; lon = pos[1]; bearing = pos[2]; speed = pos[3]; }
             } else {
                 in.skipField(tag);
             }
@@ -117,39 +123,40 @@ public class GtfsRtService {
         if (tripId == null || Float.isNaN(lat)) return;
         String bareId = stripDatePrefix(tripId);
         if (trackedPrefixes.stream().noneMatch(bareId::startsWith)) return;
-        out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, bearing, 0f));
+        out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, bearing, speed));
     }
 
     // OVapi puts Position at field 2 of VehiclePosition (standard GTFS-RT uses field 3)
     private float[] readPosition(byte[] bytes) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
-        float lat = Float.NaN, lon = 0, bearing = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0, speed = 0;
         while (!in.isAtEnd()) {
             int tag = in.readTag();
             int field = fieldOf(tag);
             if (field == 2 && wireOf(tag) == 2) { // Position sub-message
-                float[] trio = readLatLonBearing(in.readByteArray());
-                if (trio != null) { lat = trio[0]; lon = trio[1]; bearing = trio[2]; }
+                float[] p = readLatLonBearing(in.readByteArray());
+                if (p != null) { lat = p[0]; lon = p[1]; bearing = p[2]; speed = p[3]; }
             } else {
                 in.skipField(tag);
             }
         }
-        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing};
+        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing, speed};
     }
 
     private float[] readLatLonBearing(byte[] bytes) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
-        float lat = Float.NaN, lon = 0, bearing = 0;
+        float lat = Float.NaN, lon = 0, bearing = 0, speed = 0;
         while (!in.isAtEnd()) {
             int tag = in.readTag();
             switch (fieldOf(tag)) {
                 case 1 -> lat = in.readFloat();
                 case 2 -> lon = in.readFloat();
                 case 3 -> bearing = in.readFloat();
+                case 5 -> speed = in.readFloat();   // Position.speed (m/s); ovapi omits it today so this stays 0
                 default -> in.skipField(tag);
             }
         }
-        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing};
+        return Float.isNaN(lat) ? null : new float[]{lat, lon, bearing, speed};
     }
 
     private static int fieldOf(int tag) { return tag >>> 3; }
