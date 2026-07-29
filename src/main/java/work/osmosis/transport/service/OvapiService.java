@@ -174,9 +174,19 @@ public class OvapiService {
             out.add(toDeparture(p.stop(), j, now));
         }
 
-        out.sort(Comparator.comparingInt(Departure::minutesUntil));
+        out.sort(BY_DEPARTURE_TIME);
         return new BoardResponse(stops, dir, out.stream().limit(props.getMaxResults()).toList());
     }
+
+    /**
+     * Order the board by the exact expected-departure instant, not by {@code minutesUntil}.
+     * {@code minutesUntil} is a truncated-seconds minute count, but each row DISPLAYS a
+     * floored-to-wall-minute countdown ({@code expectedEpochMs}), so two buses in the same
+     * minute bucket could otherwise be shown out of order — a "2 min" row above a "1 min" one.
+     * Sorting by the instant is strictly chronological and matches what the user reads.
+     */
+    static final Comparator<Departure> BY_DEPARTURE_TIME =
+            Comparator.comparingLong(Departure::expectedEpochMs);
 
     /** One journey as it currently appears on a stop's panel — for the ETA training recorder. */
     public record PanelSnapshot(String stopCode, String journeyId, String journeyDate,
