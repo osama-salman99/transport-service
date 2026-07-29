@@ -801,7 +801,10 @@
       $('clock3').textContent = t;
     }
     tickClock();
-    setInterval(tickClock, 10_000);
+    // Tick the header clock every second, in step with the 1s countdown re-render: on a 10s cadence
+    // the clock lagged the new minute by up to 10s at each :00, reintroducing the very clock-vs-
+    // countdown off-by-one the epoch-floored countdown was built to avoid.
+    setInterval(tickClock, 1_000);
 
     // Selections are deliberately not persisted: every visit starts on the network
     // with nothing chosen, so the app never opens showing yesterday's trip.
