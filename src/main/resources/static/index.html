@@ -509,6 +509,8 @@
       font-weight: 600;
       line-height: 1.6;
     }
+    /* A drgl outage is not the same as a quiet evening — warn colour, not muted grey. */
+    .empty.outage { color: var(--away); }
 
     .status {
       margin-top: 0.8rem;
@@ -780,6 +782,7 @@
       selected: [],
       direction: TO_STATION,
       deps: [],
+      boardStale: false,
       liveTrips: new Set(),
       fetchedWall: 0,
       loaded: false,
@@ -1180,6 +1183,15 @@
       const list = $('list');
       list.classList.remove('reloading');   // new board is here — fade it back in
       if (!state.deps.length) {
+        // An empty list means either a genuinely quiet moment or a drgl outage. The server's
+        // `stale` flag tells them apart: without it the two look identical and the user can't
+        // know whether to keep waiting or give up on the app.
+        if (state.boardStale) {
+          list.innerHTML =
+            `<div class="empty outage">⚠️ Storing<br>` +
+            `De actuele vertrektijden zijn tijdelijk niet beschikbaar</div>`;
+          return;
+        }
         const where = state.selected.map(nameOf).join(', ');
         const dir = state.direction === TO_STATION
           ? 'naar Heuvelstad Station' : 'van Heuvelstad Station af';
@@ -1208,7 +1220,10 @@
       const age = Date.now() - state.fetchedWall;
       const stale = state.loaded && age > STALE_AFTER;
       $('list').classList.toggle('stale', stale);
-      $('pulse3').classList.toggle('bad', stale || !state.loaded);
+      // Two distinct "unhealthy" signals feed the header dot: the connection going quiet
+      // (STALE_AFTER) and the server reporting a drgl outage (boardStale). Either keeps it red;
+      // without the boardStale term the dot would flicker back to green 1s after each fetch.
+      $('pulse3').classList.toggle('bad', stale || state.boardStale || !state.loaded);
       if (stale) {
         setStatus(`Verouderd — ${Math.round(age / 1000)}s geen verbinding`, false, true);
       }
@@ -1247,15 +1262,23 @@
         if (mine !== seq || dir !== state.direction) return;
 
         state.deps = data.departures || [];
+        state.boardStale = !!data.stale;
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
         state.fetchedWall = Date.now();
         state.loaded = true;
 
         render();
-        const live = state.deps.filter((d) => state.liveTrips.has(d.journeyId)).length;
-        setStatus(`Bijgewerkt ${hhmm(new Date())} · ${live} live`, false, false);
         $('list').classList.remove('stale');
-        $('pulse3').classList.remove('bad');
+        if (state.boardStale) {
+          // Reached the server fine, but drgl behind it is down — say so instead of the
+          // misleading "0 live" success line.
+          setStatus('Storing — vertrektijden tijdelijk niet beschikbaar', false, true);
+          $('pulse3').classList.add('bad');
+        } else {
+          const live = state.deps.filter((d) => state.liveTrips.has(d.journeyId)).length;
+          setStatus(`Bijgewerkt ${hhmm(new Date())} · ${live} live`, false, false);
+          $('pulse3').classList.remove('bad');
+        }
       } catch (e) {
         if (mine !== seq) return;
         // Keep the last board up — a stale board beats a blank one; the staleness

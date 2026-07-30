@@ -139,7 +139,7 @@ public class OvapiService {
                 .map(props::stopByCode)
                 .filter(java.util.Objects::nonNull)
                 .toList();
-        if (stops.isEmpty()) return new BoardResponse(List.of(), dir, List.of());
+        if (stops.isEmpty()) return new BoardResponse(List.of(), dir, List.of(), false);
 
         ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
 
@@ -175,7 +175,10 @@ public class OvapiService {
         }
 
         out.sort(BY_DEPARTURE_TIME);
-        return new BoardResponse(stops, dir, out.stream().limit(props.getMaxResults()).toList());
+        // stale is the global scrape-freshness signal: when true and the list came back empty,
+        // the board is empty because drgl is down/changed, not because the evening is quiet.
+        return new BoardResponse(
+                stops, dir, out.stream().limit(props.getMaxResults()).toList(), isScrapeStale());
     }
 
     /**
