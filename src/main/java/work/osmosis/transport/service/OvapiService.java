@@ -61,6 +61,15 @@ public class OvapiService {
      */
     private static final long SCRAPE_STALE_MS = Duration.ofMinutes(20).toMillis();
 
+    /**
+     * The drgl feed counts as "down" once no panel fetch has reached drgl (HTTP 200, whatever the
+     * row count) for this long. This is the signal to tell the <em>user</em> "outage" — unlike
+     * {@link #SCRAPE_STALE_MS}, which trips on any quiet stretch (a genuinely dead-quiet night has
+     * zero departures too, so surfacing that as an outage would cry wolf every night). warmCaches
+     * re-fetches every 90s, so this is several missed cycles: a real unreachable-drgl, not a blip.
+     */
+    private static final long FEED_DOWN_MS = Duration.ofMinutes(5).toMillis();
+
     private final TransportProperties props;
     private final JourneyRouteService routes;
     private final EtaService eta;
@@ -73,6 +82,12 @@ public class OvapiService {
     // don't warn before the first warm-up runs. Read by DrglHealthIndicator and the monitor.
     private volatile long lastGoodScrapeAt = System.currentTimeMillis();
     private volatile boolean staleWarned = false;
+
+    // When a panel fetch last actually reached drgl (HTTP 200), regardless of how many departures
+    // it carried. Distinct from lastGoodScrapeAt: this stays fresh through a quiet night (drgl still
+    // answers with an empty panel) and only goes stale when drgl is genuinely unreachable/erroring —
+    // the honest "outage" signal to show a user. Seeded at startup.
+    private volatile long lastSuccessfulFetchAt = System.currentTimeMillis();
 
     public OvapiService(TransportProperties props, JourneyRouteService routes, EtaService eta) {
         this.props = props;
@@ -87,6 +102,16 @@ public class OvapiService {
 
     public boolean isScrapeStale() {
         return msSinceLastGoodScrape() > SCRAPE_STALE_MS;
+    }
+
+    /**
+     * True when drgl itself looks unreachable — no panel fetch has succeeded (HTTP 200) for
+     * {@link #FEED_DOWN_MS}. Unlike {@link #isScrapeStale()} this does <em>not</em> trip on a quiet
+     * night (drgl still answers, just with no departures), so it is the signal the board uses to
+     * tell the user "outage" rather than "no buses".
+     */
+    public boolean isFeedDown() {
+        return System.currentTimeMillis() - lastSuccessfulFetchAt > FEED_DOWN_MS;
     }
 
     /**
@@ -175,10 +200,11 @@ public class OvapiService {
         }
 
         out.sort(BY_DEPARTURE_TIME);
-        // stale is the global scrape-freshness signal: when true and the list came back empty,
-        // the board is empty because drgl is down/changed, not because the evening is quiet.
+        // stale = drgl unreachable (isFeedDown), NOT merely "no departures": an empty board on a
+        // quiet night must read as "no buses", only a real feed outage as "Storing". isFeedDown
+        // stays false through a quiet night because drgl still answers with an empty panel.
         return new BoardResponse(
-                stops, dir, out.stream().limit(props.getMaxResults()).toList(), isScrapeStale());
+                stops, dir, out.stream().limit(props.getMaxResults()).toList(), isFeedDown());
     }
 
     /**
@@ -270,6 +296,8 @@ public class OvapiService {
                     .userAgent("transport.example.test/1.0")
                     .timeout(FETCH_TIMEOUT_MS)
                     .get();
+            // We reached drgl (HTTP 200) — the feed is up even if this panel is empty (quiet hour).
+            lastSuccessfulFetchAt = System.currentTimeMillis();
 
             for (Element item : doc.select("a.list-group-item[href*='/journey/']")) {
                 Matcher m = JOURNEY_PATTERN.matcher(item.attr("href"));

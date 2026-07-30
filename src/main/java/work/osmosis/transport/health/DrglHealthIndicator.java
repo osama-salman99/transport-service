@@ -31,6 +31,7 @@ public class DrglHealthIndicator implements HealthIndicator {
         return Health.up()
                 .withDetail("lastGoodScrapeAgeSeconds", ovapi.msSinceLastGoodScrape() / 1000)
                 .withDetail("stale", ovapi.isScrapeStale())
+                .withDetail("feedDown", ovapi.isFeedDown())
                 .build();
     }
 }
