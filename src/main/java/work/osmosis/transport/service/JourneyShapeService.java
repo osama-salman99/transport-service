@@ -32,6 +32,12 @@ public class JourneyShapeService {
     private static final Pattern ID_RE = Pattern.compile("OP:\\d+:\\d+");
     private static final Pattern DATE_RE = Pattern.compile("\\d{8}");
     private static final long CACHE_TTL_MS = 5 * 60_000;   // a journey's shape does not change
+    // Cache an *empty* result too, on a short TTL: this is a public, un-walled endpoint, so
+    // without a negative cache a bogus or shape-less id drives a fresh drgl fetch on every
+    // single request (an outbound-amplification lever). Mirrors JourneyRouteService.
+    private static final long NEGATIVE_TTL_MS = 45_000;
+    // Bound the map so distinct ids can't grow it without limit (same guard as JourneyRouteService).
+    private static final int MAX_CACHE_ENTRIES = 1000;
 
     private final RestTemplate rt;
     private final String baseUrl;
@@ -58,7 +64,10 @@ public class JourneyShapeService {
         if (c != null && now < c.expiry()) return c.pts();
 
         List<double[]> pts = fetch(id, date);
-        if (!pts.isEmpty()) cache.put(key, new Cached(pts, now + CACHE_TTL_MS));
+        // Cache the outcome -- a hit for CACHE_TTL_MS, an empty/failed fetch for the short
+        // NEGATIVE_TTL_MS -- so a repeated bogus id can't re-hit drgl every request. Bound the map.
+        if (cache.size() >= MAX_CACHE_ENTRIES) cache.clear();
+        cache.put(key, new Cached(pts, now + (pts.isEmpty() ? NEGATIVE_TTL_MS : CACHE_TTL_MS)));
         return pts;
     }
 

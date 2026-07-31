@@ -376,8 +376,12 @@ public class OvapiService {
                 j.expectedTime().toInstant().toEpochMilli(),
                 j.journeyId(),
                 j.journeyDate(),
+                // Feed the ETA model the TRUE scheduled instant -- the param it lands in is named
+                // scheduledEpochMs, and delay is already a separate feature. Passing expectedTime
+                // (scheduled+delay) here silently double-counted the delay and skewed the live
+                // feature away from the timetable time the offline trainer records as "sched".
                 eta.etaMinutes(j.journeyId(), stop.code(), j.lineNumber(),
-                        j.delayMinutes(), j.expectedTime().toInstant().toEpochMilli())
+                        j.delayMinutes(), j.scheduledTime().toInstant().toEpochMilli())
         );
     }
 

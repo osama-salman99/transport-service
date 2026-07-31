@@ -5,6 +5,17 @@ server:
   # already blocks the port from outside, this is the matching defence in depth.
   address: 127.0.0.1
 
+spring:
+  task:
+    scheduling:
+      # Spring's default @Scheduled pool is a single thread, which serializes all five scheduled
+      # jobs -- the two cache-warmers and the three ML recorders -- behind one another. Under a
+      # slow drgl (each fetch has a 10-15s timeout) a warmCaches run can delay a recorder tick,
+      # jittering the 15s/60s sampling cadence the ETA training set depends on. A small pool lets
+      # them run independently; nothing hangs either way (every outbound call is timeout-bounded).
+      pool:
+        size: 4
+
 management:
   endpoints:
     web:
@@ -12,10 +23,13 @@ management:
         include: health
   endpoint:
     health:
-      # Show component details (incl. the drgl scrape-freshness signal). The endpoint is
-      # loopback-only behind Caddy; the overall status stays UP even when drgl is stale, so
-      # the vps-health deployer's UP check is unaffected.
-      show-details: always
+      # Hide component details from the response. Although the service binds 127.0.0.1, Caddy
+      # blanket-proxies transport.example.test -> :8140 including /actuator/*, so this endpoint is
+      # PUBLIC -- `always` was leaking diskSpace (VPS total/free bytes), the install path, and the
+      # drgl freshness signal to anyone. `never` returns just {"status":"UP"}. Unaffected: the
+      # deployer health-checks the root page (localhost:8140/), and the board's own staleness now
+      # rides on /api/board's `stale` flag, not on this endpoint.
+      show-details: never
 
 transport:
   drgl:
