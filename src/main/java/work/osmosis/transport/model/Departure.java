@@ -13,7 +13,6 @@ public record Departure(
         String platform,
         /** "EXPRESS" (red buses) or "OP" (blue buses) — matches the real livery. */
         String livery,
-        int minutesUntil,
         /** Absolute expected-departure instant in epoch millis. The frontend floors this and
             the current wall clock to the minute and subtracts, so the countdown can never
             disagree with the on-screen clock (a plain second-truncated diff went off by one). */

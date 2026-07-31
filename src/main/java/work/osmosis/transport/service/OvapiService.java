@@ -196,7 +196,7 @@ public class OvapiService {
             if (d == JourneyRouteService.Direction.UNKNOWN) continue;
             String busDir = d == JourneyRouteService.Direction.TO_STATION ? TO_STATION : AWAY;
             if (!dir.equals(busDir)) continue;
-            out.add(toDeparture(p.stop(), j, now));
+            out.add(toDeparture(p.stop(), j));
         }
 
         out.sort(BY_DEPARTURE_TIME);
@@ -208,11 +208,11 @@ public class OvapiService {
     }
 
     /**
-     * Order the board by the exact expected-departure instant, not by {@code minutesUntil}.
-     * {@code minutesUntil} is a truncated-seconds minute count, but each row DISPLAYS a
-     * floored-to-wall-minute countdown ({@code expectedEpochMs}), so two buses in the same
-     * minute bucket could otherwise be shown out of order — a "2 min" row above a "1 min" one.
-     * Sorting by the instant is strictly chronological and matches what the user reads.
+     * Order the board by the exact expected-departure instant, not by a whole-minute count.
+     * Each row DISPLAYS a floored-to-wall-minute countdown derived from {@code expectedEpochMs},
+     * so two buses whose remaining time truncates to the same minute could otherwise be shown out
+     * of order — a "2 min" row above a "1 min" one. Sorting by the instant is strictly
+     * chronological and matches what the user reads.
      */
     static final Comparator<Departure> BY_DEPARTURE_TIME =
             Comparator.comparingLong(Departure::expectedEpochMs);
@@ -361,7 +361,7 @@ public class OvapiService {
         return 0;
     }
 
-    private Departure toDeparture(Stop stop, JourneyAtStop j, ZonedDateTime now) {
+    private Departure toDeparture(Stop stop, JourneyAtStop j) {
         return new Departure(
                 stop.code(),
                 stop.name(),
@@ -372,7 +372,6 @@ public class OvapiService {
                 j.destination(),
                 j.platform(),
                 props.liveryOf(j.lineNumber()),
-                (int) Duration.between(now, j.expectedTime()).toMinutes(),
                 j.expectedTime().toInstant().toEpochMilli(),
                 j.journeyId(),
                 j.journeyDate(),
