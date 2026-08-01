@@ -279,10 +279,15 @@ public class OvapiService {
             }
             future.complete(result);
             return result;
-        } catch (RuntimeException e) {
-            future.complete(Map.of());
-            throw e;
         } finally {
+            // Guarantee the future is completed no matter how we leave. A normal return
+            // already completed it; a RuntimeException *or* an Error (e.g. an OOM mid-fetch
+            // on this memory-tight server -- fetchPanel only swallows Exception, so an Error
+            // propagates) would otherwise leave it forever unresolved, hanging every
+            // concurrent caller parked in existing.join() above. Complete it empty (matching
+            // the graceful-degradation elsewhere) before dropping the inflight entry; the
+            // original throwable still propagates to *this* caller out of the finally.
+            if (!future.isDone()) future.complete(Map.of());
             panelInflight.remove(stopCode, future);
         }
     }

@@ -113,10 +113,12 @@ public class JourneyRouteService {
             }
             future.complete(seq);
             return seq;
-        } catch (RuntimeException e) {
-            future.complete(List.of());
-            throw e;
         } finally {
+            // Complete the future however we leave -- a normal return already did; a
+            // RuntimeException *or* an Error (e.g. an OOM mid-fetch) would otherwise leave it
+            // forever unresolved, hanging every concurrent caller parked in existing.join().
+            // Empty result matches graceful degradation; the throwable still propagates here.
+            if (!future.isDone()) future.complete(List.of());
             inflight.remove(key, future);
         }
     }
@@ -147,9 +149,11 @@ public class JourneyRouteService {
         return directionAlong(journeyId, journeyDate, from, to) == Direction.TO_STATION;
     }
 
-    private record FetchResult(List<String> seq, boolean ok) {}
+    // Package-private (not private) so the single-flight regression test can override fetch()
+    // to throw, exercising the "future completed on any Throwable" path in stopSequence().
+    record FetchResult(List<String> seq, boolean ok) {}
 
-    private FetchResult fetch(String journeyId, String journeyDate) {
+    protected FetchResult fetch(String journeyId, String journeyDate) {
         String url = props.getDrgl().getBaseUrl() + "/journey/" + journeyId + "/" + journeyDate;
         try {
             Document doc = Jsoup.connect(url)
