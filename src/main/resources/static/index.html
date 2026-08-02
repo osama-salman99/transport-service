@@ -1291,6 +1291,10 @@
         }
       } catch (e) {
         if (mine !== seq) return;
+        // A failed load right after a direction-swap must still reveal the list: the swap sets
+        // #list to .reloading (opacity 0) and only render() clears it, which this path never
+        // reaches — without this the last board (or the error below) stays invisible for ~1.6s.
+        $('list').classList.remove('reloading');
         // Keep the last board up — a stale board beats a blank one; the staleness
         // pass dims it and says so if this keeps failing.
         if (!state.loaded) {
@@ -1493,7 +1497,7 @@
         const dim = !mine.has(v.tripId);
         const prev = prevPos[v.tripId];
         let brg = (v.bearing != null) ? v.bearing : null;  // 0° (due north) is valid, not "missing"
-        if (!brg) {
+        if (brg == null) {  // NOT !brg -- that discards a true 0° heading (northbound, the common case here)
           brg = prev?.brg ?? null;
           if (prev) {
             const moved = Math.abs(v.latitude - prev.lat) + Math.abs(v.longitude - prev.lon);
@@ -1649,17 +1653,37 @@
     })();
 
     (async () => {
-      try {
-        state.stops = await (await fetch('/api/stops', { cache: 'no-store' })).json();
-      } catch (_) {
-        $('pickcount').textContent = 'Kon haltes niet laden';
-        return;
+      let booted = false;
+      async function boot() {
+        if (booted) return;
+        let stops;
+        try {
+          stops = await (await fetch('/api/stops', { cache: 'no-store' })).json();
+        } catch (_) {
+          $('pickcount').textContent = 'Kon haltes niet laden — opnieuw proberen…';
+          return; // stay un-booted; a retry (backoff / online / visibility) will try again
+        }
+        booted = true;
+        state.stops = stops;
+        drawNetwork();
+        paintDirection();
+        show('map'); // always start on the network with nothing selected
+        setInterval(load, POLL_MS);
+        setInterval(tick, 1_000);
       }
-      drawNetwork();
-      paintDirection();
-      show('map'); // always start on the network with nothing selected
-      setInterval(load, POLL_MS);
-      setInterval(tick, 1_000);
+      // Retry startup with capped backoff so a transient blip on the very first /api/stops
+      // fetch doesn't leave the app permanently dead — the online/visibilitychange recovery
+      // handlers only run once the board screen is reached, which a failed startup never does.
+      for (let attempt = 0; attempt < 6 && !booted; attempt++) {
+        await boot();
+        if (!booted) await new Promise((r) => setTimeout(r, Math.min(1500 * 2 ** attempt, 15000)));
+      }
+      // If it still hasn't come up, re-attempt whenever the tab regains focus or the net returns.
+      if (!booted) {
+        const retry = () => { if (!booted && !document.hidden) boot(); };
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', retry);
+      }
     })();
   </script>
 
