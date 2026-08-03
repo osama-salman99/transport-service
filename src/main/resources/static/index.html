@@ -857,6 +857,17 @@
         setVehiclePolling(false);
         clearRoute();
       }
+      // Destroy the Leaflet map itself, not just its view. initMap() is guarded by
+      // `if (map) return`, and it bakes the stop highlights (green `chosen` markers +
+      // permanent labels) and the fitBounds viewport from the selection at first-open.
+      // goHome resets the selection, so a persisted map would reopen the *next* trip
+      // still framed on the OLD stops with the wrong ones highlighted (bus markers
+      // self-heal, the stops+zoom don't). Tear it down so the next open rebuilds fresh.
+      // Runs regardless of mapOpen: the map object can exist while the list is showing.
+      if (map) { map.remove(); map = null; }
+      routeLine = null;
+      for (const k in busMarkers) delete busMarkers[k];
+      for (const k in prevPos) delete prevPos[k];
       drawNetwork();  // rebuilds the network with nothing selected
       show('map');
     }

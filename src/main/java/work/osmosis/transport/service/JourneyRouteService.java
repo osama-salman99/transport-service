@@ -144,11 +144,6 @@ public class JourneyRouteService {
         return Direction.AWAY;
     }
 
-    /** True when the journey calls at {@code from} and then later at {@code to}. */
-    public boolean travelsBetween(String journeyId, String journeyDate, String from, String to) {
-        return directionAlong(journeyId, journeyDate, from, to) == Direction.TO_STATION;
-    }
-
     // Package-private (not private) so the single-flight regression test can override fetch()
     // to throw, exercising the "future completed on any Throwable" path in stopSequence().
     record FetchResult(List<String> seq, boolean ok) {}

@@ -9,7 +9,8 @@ spring:
   task:
     scheduling:
       # Spring's default @Scheduled pool is a single thread, which serializes all five scheduled
-      # jobs -- the two cache-warmers and the three ML recorders -- behind one another. Under a
+      # jobs -- one cache-warmer, one scrape-freshness monitor, two ML recorders, and a daily
+      # gzip/prune compaction -- behind one another. Under a
       # slow drgl (each fetch has a 10-15s timeout) a warmCaches run can delay a recorder tick,
       # jittering the 15s/60s sampling cadence the ETA training set depends on. A small pool lets
       # them run independently; nothing hangs either way (every outbound call is timeout-bounded).
