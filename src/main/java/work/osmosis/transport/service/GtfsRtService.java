@@ -43,6 +43,10 @@ public class GtfsRtService {
 
     private volatile List<VehicleInfo> cachedVehicles = List.of();
     private volatile long cacheExpiry = 0;
+    // When cachedVehicles was last actually (successfully) fetched — not served-from-cache
+    // during a 429 backoff. The telemetry recorder keys on this so it doesn't append the
+    // same stale snapshot repeatedly (which would teach the ETA model that buses freeze).
+    private volatile long lastFetchAt = 0;
 
     public GtfsRtService(RestTemplate restTemplate, TransportProperties props) {
         this.restTemplate = restTemplate;
@@ -61,6 +65,7 @@ public class GtfsRtService {
                 List<VehicleInfo> vehicles = parseFeed(bytes);
                 cachedVehicles = vehicles;
                 cacheExpiry = now + CACHE_TTL_MS;
+                lastFetchAt = now;
                 log.debug("GTFS-RT: {} OP vehicles", vehicles.size());
             }
         } catch (Exception e) {
@@ -79,6 +84,12 @@ public class GtfsRtService {
             cacheExpiry = now + (rateLimited ? RATE_LIMIT_BACKOFF_MS : CACHE_TTL_MS);
         }
         return cachedVehicles;
+    }
+
+    /** Epoch-ms of the last successful OP fetch (not a cache/backoff serve); 0 before the
+     *  first one. The telemetry recorder uses it to skip re-recording an unchanged snapshot. */
+    public long lastOpFetchAt() {
+        return lastFetchAt;
     }
 
     // ── protobuf parsing ────────────────────────────────────────────────────

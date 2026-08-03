@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.zip.GZIPOutputStream;
 
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static java.nio.file.StandardOpenOption.APPEND;
 import static java.nio.file.StandardOpenOption.CREATE;
 
@@ -42,6 +44,9 @@ public class TelemetryRecorder {
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("Europe/Amsterdam"));
 
     private final GtfsRtService gtfs;
+    // Fetch-time of the last OP snapshot we recorded — so recordPositions skips a snapshot
+    // that hasn't changed since (served stale during a GTFS-RT backoff).
+    private long lastPosFetchAt = -1;
     private final OvapiService ovapi;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -70,6 +75,13 @@ public class TelemetryRecorder {
         if (!enabled) return;
         List<VehicleInfo> vehicles = gtfs.getOpVehicles();
         if (vehicles.isEmpty()) return;
+        // Skip an unchanged snapshot: during a 429 backoff getOpVehicles serves the last-good
+        // snapshot for up to 45s, and appending it again under a fresh timestamp fabricates
+        // "movement" (a sub-agent measured ~76% byte-identical consecutive rows in the live
+        // recording). Only record when the underlying fetch actually advanced.
+        long fetchAt = gtfs.lastOpFetchAt();
+        if (fetchAt == lastPosFetchAt) return;
+        lastPosFetchAt = fetchAt;
         long t = System.currentTimeMillis();
         StringBuilder sb = new StringBuilder();
         for (VehicleInfo v : vehicles) {
@@ -195,9 +207,20 @@ public class TelemetryRecorder {
 
     private void gzip(Path src) throws IOException {
         Path gz = src.resolveSibling(src.getFileName() + ".gz");
+        Path tmp = src.resolveSibling(src.getFileName() + ".gz.tmp");
+        // Gzip to a temp file (default open-options truncate it) then atomically move it into
+        // place, so a crash mid-gzip can't leave a half-written .gz — nor, as the old
+        // no-TRUNCATE CREATE did, corrupt an existing .gz by overlaying a shorter output onto
+        // its older trailing bytes.
         try (var in = Files.newInputStream(src);
-             OutputStream out = new GZIPOutputStream(Files.newOutputStream(gz, CREATE))) {
+             OutputStream out = new GZIPOutputStream(Files.newOutputStream(tmp))) {
             in.transferTo(out);
+        }
+        try {
+            Files.move(tmp, gz, ATOMIC_MOVE, REPLACE_EXISTING);
+        } catch (IOException e) {
+            Files.deleteIfExists(tmp);
+            throw e;
         }
         Files.delete(src);
         log.info("recording: gzipped {} -> {}", src.getFileName(), gz.getFileName());
