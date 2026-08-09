@@ -52,6 +52,9 @@ public class OvapiService {
 
     public static final String TO_STATION = "TO_STATION";
     public static final String AWAY = "AWAY";
+    /** Show every bus at the stop, in either travel direction — used for stops whose Express
+     *  services don't run via Heuvelstad Station, so a TO/AWAY split would be meaningless. */
+    public static final String BOTH = "BOTH";
 
     /**
      * A panel scrape counts as "stale" once no stop has yielded any departures for this long.
@@ -158,7 +161,9 @@ public class OvapiService {
     }
 
     public BoardResponse getBoard(List<String> stopCodes, String direction) {
-        String dir = AWAY.equals(direction) ? AWAY : TO_STATION;
+        String dir = AWAY.equals(direction) ? AWAY
+                   : BOTH.equals(direction) ? BOTH
+                   : TO_STATION;
 
         List<Stop> stops = stopCodes.stream()
                 .map(props::stopByCode)
@@ -180,22 +185,30 @@ public class OvapiService {
             }
         }
 
+        boolean both = BOTH.equals(dir);
+
         // Deciding the direction needs each journey's stop sequence. They are cached for
-        // the day, but a cold cache would otherwise fetch them one at a time.
-        pending.parallelStream()
-                .forEach(p -> routes.stopSequence(p.journey().journeyId(), p.journey().journeyDate()));
+        // the day, but a cold cache would otherwise fetch them one at a time. In BOTH mode we
+        // don't classify direction at all, so skip the prefetch entirely.
+        if (!both) {
+            pending.parallelStream()
+                    .forEach(p -> routes.stopSequence(p.journey().journeyId(), p.journey().journeyDate()));
+        }
 
         List<Departure> out = new ArrayList<>();
         for (Pending p : pending) {
             JourneyAtStop j = p.journey();
-            JourneyRouteService.Direction d = routes.directionAlong(
-                    j.journeyId(), j.journeyDate(), p.stop().code(), props.getStationCode());
-            // Direction unknown because the route fetch failed: drop the bus rather than assert
-            // AWAY. Guessing AWAY on a drgl blip would pull a bus that is really heading TO the
-            // station off the TO board and misfile it on the AWAY board.
-            if (d == JourneyRouteService.Direction.UNKNOWN) continue;
-            String busDir = d == JourneyRouteService.Direction.TO_STATION ? TO_STATION : AWAY;
-            if (!dir.equals(busDir)) continue;
+            if (!both) {
+                JourneyRouteService.Direction d = routes.directionAlong(
+                        j.journeyId(), j.journeyDate(), p.stop().code(), props.getStationCode());
+                // Direction unknown because the route fetch failed: drop the bus rather than assert
+                // AWAY. Guessing AWAY on a drgl blip would pull a bus that is really heading TO the
+                // station off the TO board and misfile it on the AWAY board. BOTH shows everything,
+                // so it skips this check — a route blip can never silently drop a bus there.
+                if (d == JourneyRouteService.Direction.UNKNOWN) continue;
+                String busDir = d == JourneyRouteService.Direction.TO_STATION ? TO_STATION : AWAY;
+                if (!dir.equals(busDir)) continue;
+            }
             out.add(toDeparture(p.stop(), j));
         }
 

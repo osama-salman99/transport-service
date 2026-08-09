@@ -342,6 +342,27 @@
 
     .dirpill.to   { background: var(--to); }
     .dirpill.away { background: var(--away); }
+    .dirpill[hidden] { display: none; }
+
+    /* Static "both directions" caption shown instead of the toggle pill for stops that don't
+       split by direction (Het Kloostererf). Non-interactive; sits in the pill's place. */
+    .dirnote {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      width: 100%;
+      margin-bottom: 0.7rem;
+      padding: 0.6rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text-soft);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .dirnote[hidden] { display: none; }
+    .dirnote::before { content: "⇄"; font-size: 1rem; opacity: 0.75; }
     .dirpill .swapicon {
       margin-left: auto;
       font-size: 1rem;
@@ -691,6 +712,7 @@
         <span id="dirpill-txt">Naar Heuvelstad Station</span>
         <span class="swapicon">⇄</span>
       </button>
+      <div class="dirnote" id="dirnote" hidden>Beide richtingen</div>
       <div class="list" id="list"><div class="empty">Laden…</div></div>
       <p class="status" id="status"></p>
     </div>
@@ -723,6 +745,13 @@
 
     const TO_STATION = 'TO_STATION';
     const AWAY = 'AWAY';
+    const BOTH = 'BOTH';
+    // Het Kloostererf: its Express services (31/32) run east, not via Heuvelstad Station, so a
+    // "naar/van Heuvelstad" split is meaningless there. It's picked on its own and its board shows
+    // every bus in both directions — see toggleStop (exclusive) and the BOTH direction.
+    const MENNI = 'NL:S:31802';
+    const isBothStop = (code) => code === MENNI;
+    const selectionIsBoth = () => state.selected.length === 1 && isBothStop(state.selected[0]);
 
     // A schematic, not a map. Every stop owns one horizontal row, ordered south to
     // north exactly as the corridor runs, and every label starts at the same x. That
@@ -1050,16 +1079,30 @@
     }
 
     function toggleStop(code) {
-      const i = state.selected.indexOf(code);
-      if (i >= 0) state.selected.splice(i, 1);
-      else state.selected.push(code);
-
-      const sel = state.selected.includes(code);
-      $('net').querySelectorAll(`[data-code="${CSS.escape(code)}"]`).forEach((el) => {
-        el.classList.toggle('sel', sel);
-        if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(sel));
-      });
+      const already = state.selected.includes(code);
+      if (already) {
+        // Deselect: just drop it.
+        state.selected = state.selected.filter((c) => c !== code);
+      } else if (isBothStop(code)) {
+        // Het Kloostererf is picked on its own — selecting it clears everything else.
+        state.selected = [code];
+      } else {
+        // Any normal stop clears Het Kloostererf if it was the one selected, then adds itself,
+        // so the exclusive stop can never sit alongside another.
+        state.selected = state.selected.filter((c) => !isBothStop(c)).concat(code);
+      }
+      // Exclusivity can flip the state of nodes other than the one tapped, so re-sync them all.
+      syncSelection();
       refreshPick();
+    }
+
+    // Reflect state.selected onto every node's band + dot (`.sel`) and aria-pressed.
+    function syncSelection() {
+      $('net').querySelectorAll('[data-code]').forEach((el) => {
+        const on = state.selected.includes(el.dataset.code);
+        el.classList.toggle('sel', on);
+        if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(on));
+      });
     }
 
     function refreshPick() {
@@ -1067,13 +1110,17 @@
       $('go-dir').disabled = n === 0;
       $('go-dir').textContent = n === 0
         ? 'Kies een halte'
-        : `Verder met ${n} halte${n === 1 ? '' : 's'}`;
+        : selectionIsBoth()
+          ? 'Toon vertrektijden'          // goes straight to the board, no direction step
+          : `Verder met ${n} halte${n === 1 ? '' : 's'}`;
       $('pickcount').textContent = n === 0
         ? 'Tik op een halte'
         : state.selected.map(nameOf).join(' · ');
     }
 
     $('go-dir').addEventListener('click', () => {
+      // Het Kloostererf skips the naar/van Heuvelstad screen — its board shows both directions.
+      if (selectionIsBoth()) { chooseDirection(BOTH); return; }
       $('dir-stops').textContent = state.selected.map(nameOf).join(' · ');
       show('dir');
     });
@@ -1098,17 +1145,24 @@
     $('pick-away').addEventListener('click', () => chooseDirection(AWAY));
 
     function paintDirection() {
-      const to = state.direction === TO_STATION;
+      const both = state.direction === BOTH;
       const pill = $('dirpill');
-      pill.classList.toggle('to', to);
-      pill.classList.toggle('away', !to);
-      $('dirpill-txt').textContent = to ? 'Naar Heuvelstad Station' : 'Van Heuvelstad Station af';
+      // BOTH has nothing to toggle: hide the pill, show the static "Beide richtingen" note.
+      pill.hidden = both;
+      $('dirnote').hidden = !both;
+      if (!both) {
+        const to = state.direction === TO_STATION;
+        pill.classList.toggle('to', to);
+        pill.classList.toggle('away', !to);
+        $('dirpill-txt').textContent = to ? 'Naar Heuvelstad Station' : 'Van Heuvelstad Station af';
+      }
       $('board-stops').textContent = state.selected.map(nameOf).join(' · ');
     }
 
     let swapSpin = 0;
     $('dirpill').addEventListener('click', () => {
       const pill = $('dirpill');
+      if (state.direction === BOTH) return;              // no toggle for both-direction stops
       if (pill.classList.contains('swapping')) return;   // ignore taps mid-swap
       swapSpin += 180;
       pill.querySelector('.swapicon').style.transform = `rotate(${swapSpin}deg)`;
@@ -1214,10 +1268,12 @@
           return;
         }
         const where = state.selected.map(nameOf).join(', ');
-        const dir = state.direction === TO_STATION
-          ? 'naar Heuvelstad Station' : 'van Heuvelstad Station af';
-        list.innerHTML =
-          `<div class="empty">Geen bussen ${esc(dir)}<br>vanaf ${esc(where)}</div>`;
+        // BOTH has no naar/van phrase — just "no buses from <stop>".
+        const dir = state.direction === BOTH ? ''
+          : state.direction === TO_STATION ? 'naar Heuvelstad Station' : 'van Heuvelstad Station af';
+        const head = dir ? `Geen bussen ${esc(dir)}<br>vanaf ${esc(where)}`
+                         : `Geen bussen<br>vanaf ${esc(where)}`;
+        list.innerHTML = `<div class="empty">${head}</div>`;
         return;
       }
       list.innerHTML = state.deps.map(depHtml).join('');

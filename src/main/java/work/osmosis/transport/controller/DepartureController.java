@@ -36,7 +36,7 @@ public class DepartureController {
      * Departures from one or more stops, in a single direction.
      *
      * @param stops     comma-separated stop codes
-     * @param direction TO_STATION (towards Heuvelstad Station) or AWAY
+     * @param direction TO_STATION (towards Heuvelstad Station), AWAY, or BOTH (either direction)
      */
     @GetMapping("/api/board")
     public BoardResponse getBoard(
