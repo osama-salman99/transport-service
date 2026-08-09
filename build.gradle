@@ -20,6 +20,7 @@ repositories {
 }
 
 dependencies {
+    implementation project(':version-core')
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.jsoup:jsoup:1.18.3'
