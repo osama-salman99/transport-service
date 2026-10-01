@@ -206,9 +206,7 @@
     .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
     .rline.TRAM { stroke: var(--bus-blue); }
     .rline.BUS  { stroke: var(--bus-red); }
-    .rmix { fill: none; stroke: url(#twist); stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; }
-    .rtwist.TRAM { fill: var(--bus-blue); }
-    .rtwist.BUS  { fill: var(--bus-red); }
+    .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
@@ -847,6 +845,36 @@
       return out;
     }
 
+    // Slanted red bands laid along a stretch of tram line that a bus shares, so the two colours
+    // wind round each other like a rope. The bands follow the line through its bends.
+    function twistPath(run, w) {
+      const P = 14, SLANT = 5;   // one red and one blue band per P pixels; how far a band leans
+      const pts = resample(run, 1);
+      const S = [0];
+      for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const L = S[S.length - 1];
+      const at = (s, off) => {
+        s = Math.min(L, Math.max(0, s));
+        let lo = 0, hi = S.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+        const [a, b] = [pts[lo], pts[hi]], seg = S[hi] - S[lo] || 1, t = (s - S[lo]) / seg;
+        const nx = -(b[1] - a[1]) / seg, ny = (b[0] - a[0]) / seg;
+        return [a[0] + (b[0] - a[0]) * t + nx * off, a[1] + (b[1] - a[1]) * t + ny * off];
+      };
+      const edge = (s0, s1, off) => {
+        const out = [], n = Math.max(1, Math.ceil(Math.abs(s1 - s0)));
+        for (let k = 0; k <= n; k++) out.push(at(s0 + (s1 - s0) * k / n, off));
+        return out;
+      };
+      let dd = '';
+      for (let s0 = P / 4; s0 < L + SLANT; s0 += P) {
+        const s1 = s0 + P / 2;
+        const poly = [...edge(s0 + SLANT, s1 + SLANT, w / 2), ...edge(s1 - SLANT, s0 - SLANT, -w / 2)];
+        dd += 'M' + poly.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
+      }
+      return dd;
+    }
+
     // The same polyline with a point at least every `step` pixels.
     function resample(pts, step) {
       const out = [pts[0]];
@@ -900,13 +928,6 @@
         el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
           .textContent = 'Vijver';
       }
-      // Diagonal red and blue stripes for a road shared by a tram and a bus: the two colours
-      // twist round each other like a rope.
-      const pat = el('pattern', {
-        id: 'twist', patternUnits: 'userSpaceOnUse', width: 14, height: 14, patternTransform: 'rotate(45)',
-      }, el('defs', {}, svg));
-      el('rect', { width: 14, height: 14, class: 'rtwist TRAM' }, pat);
-      el('rect', { width: 7, height: 14, class: 'rtwist BUS' }, pat);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg), gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
@@ -935,27 +956,27 @@
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
       const busShapes = ROUTES.filter((r) => modeOf(r.line) === 'BUS').map((r) => shapes[r.line]);
-      const onBus = (q) => busShapes.some((b) => {
+      const near = (shapeList, q) => shapeList.some((b) => {
         const [x, y] = nearestOn(b, q);
         return Math.hypot(x - q[0], y - q[1]) < 1;
       });
-      const mixed = new Set();
+      const mixed = [];
       for (const r of ROUTES) {
         if (modeOf(r.line) !== 'TRAM') continue;
         const pts = resample(shapes[r.line], 3);
         let run = [];
         const flush = () => {
-          if (run.length > 1) mixed.add(d(run));
+          if (run.length > 1) mixed.push(run);
           run = [];
         };
         for (let i = 0; i < pts.length - 1; i++) {
           const mid = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
-          if (onBus(mid)) { if (!run.length) run.push(pts[i]); run.push(pts[i + 1]); } else flush();
+          // A stretch already striped for an earlier tram is skipped, or the bands would double up.
+          if (near(busShapes, mid) && !near(mixed, mid)) { if (!run.length) run.push(pts[i]); run.push(pts[i + 1]); } else flush();
         }
         flush();
       }
-      // Two trams on one shared stretch would give the same path twice; the Set keeps one.
-      for (const path of mixed) el('path', { d: path, class: 'rmix', 'stroke-width': LINE_W }, gMix);
+      for (const run of mixed) el('path', { d: twistPath(run, LINE_W), class: 'rtwist' }, gMix);
 
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
