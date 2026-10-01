@@ -738,6 +738,11 @@
       // One class toggle per screen; the slide+fade is a plain always-on CSS transition
       // (see the .screen rules). Same-screen calls (e.g. flipping direction on the board)
       // are a no-op.
+      // Opening a board adds a history entry, so the phone's back gesture (or the browser's
+      // back button) returns to the map instead of leaving the app.
+      if (screen === 'board' && state.screen !== 'board') {
+        try { history.pushState({ board: true }, ''); } catch { /* history unavailable */ }
+      }
       state.screen = screen;
       for (const [id, key] of [['s-home','home'], ['s-board','board']]) {
         $(id).classList.toggle('on', key === screen);
@@ -1208,7 +1213,14 @@
       setTimeout(() => $('list').classList.remove('reloading'), 1600);
     });
 
-    $('back-dir').addEventListener('click', goHome);
+    // The arrow goes through history too, so the entry the board added is used up rather than
+    // left behind for the next back gesture to land on.
+    $('back-dir').addEventListener('click', () => {
+      if (history.state?.board) history.back(); else goHome();
+    });
+    window.addEventListener('popstate', () => {
+      if (state.screen === 'board') goHome();
+    });
 
     // ── 3. Board ─────────────────────────────────────────────────────────────
     // Minutes until departure, computed the same way the header clock is drawn: floor the
