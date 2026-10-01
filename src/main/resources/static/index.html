@@ -213,13 +213,12 @@
     .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
     .rline.TRAM { stroke: var(--bus-blue); }
     .rline.BUS  { stroke: var(--bus-red); }
+    .rline.rbase { stroke-linecap: butt; pointer-events: none; }
     .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
     /* Shading that makes the twisted stretch look like a round cable. */
     .rshade, .rlight { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; transition: opacity 0.15s; }
-    .rshade { stroke: #000; }
-    .rlight { stroke: #fff; }
-    .rshades { opacity: 0.16; }
-    .rlights { opacity: 0.22; }
+    .rshade { stroke: rgba(0, 0, 0, 0.16); }
+    .rlight { stroke: rgba(255, 255, 255, 0.22); }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
@@ -821,18 +820,19 @@
       { code: 'NL:S:9012', x: 541, y: 153, label: 'Markt', at: 'b' },
       { code: 'NL:S:9005', x: 376, y: 153, label: 'Lindelaan', at: 't' },
     ];
+    // `z` is drawing order: where a line joins another it slides underneath.
     // Bends sit between stops, never on one, so every dot stays on its line once the bends
     // are rounded. Lines that share a road share the exact same points, so they merge into one.
     const ROUTES = [
-      { line: '7', trip: 'molendijk-dorp', badge: [346, 668],
+      { line: '7', z: 5, trip: 'molendijk-dorp', badge: [346, 668],
         pts: [[311, 413], [201, 123], [201, 633]] },
-      { line: '6', trip: 'molendijk-dorp', badge: [377, 599],
+      { line: '6', z: 2, trip: 'molendijk-dorp', badge: [377, 599],
         pts: [[311, 413], [201, 123], [201, 169], [191, 169]] },
-      { line: '8', trip: 'to-lindelaan', badge: [496, 548],
+      { line: '8', z: 4, trip: 'to-lindelaan', badge: [496, 548],
         pts: [[191, 548], [201, 548], [201, 153], [376, 153]] },
-      { line: '5', trip: 'to-lindelaan', badge: [-89, 718],
+      { line: '5', z: 3, trip: 'to-lindelaan', badge: [-89, 718],
         pts: [[191, 718], [201, 718], [201, 153], [471, 153], [-69, 213]] },
-      { line: '4', trip: 'to-lindelaan', badge: [316, 428],
+      { line: '4', z: 1, trip: 'to-lindelaan', badge: [316, 428],
         pts: [[141, 33], [461, 153], [471, 153], [-69, 213]] },
     ];
     // The part of the design space that must always be on screen: every stop and its label.
@@ -1058,20 +1058,26 @@
       }
       const gFlow = el('g', { class: 'rflow' }, svg);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
-      const gShade = el('g', { class: 'rshades' }, svg), gLight = el('g', { class: 'rlights' }, svg);
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
+      const tube = (pts, parent, line) => {
+        const t = tubeShading(pts, LINE_W), tag = line ? { 'data-line': line } : {};
+        for (const d of t.shade) el('path', { d, class: 'rshade', 'stroke-width': LINE_W * 0.28, ...tag }, parent);
+        el('path', { d: t.light, class: 'rlight', 'stroke-width': LINE_W * 0.16, ...tag }, parent);
+      };
       const drawn = {};
       const shapes = Object.fromEntries(ROUTES.map((r) => [r.line, roundPath(runOff(r.pts).map(px), BEND_R * Math.min(1, sc))]));
-      // Buses first, trams on top: where the two share a road, the merged line reads as tram.
-      const order = [...ROUTES].sort((a, b) => (modeOf(a.line) === 'TRAM') - (modeOf(b.line) === 'TRAM'));
+      // Each line is a whole tube (colour, edge shadows, highlight), drawn in `z` order: a line
+      // that joins another runs underneath it, so the line it joins stays clean at the merge.
+      const order = [...ROUTES].sort((a, b) => a.z - b.z);
       for (const r of order) {
         const mode = modeOf(r.line);
         const pts = shapes[r.line];
         drawn[r.line] = pts;
         const path = d(pts);
         el('path', { d: path, class: `rline ${mode}`, 'stroke-width': LINE_W, 'data-line': r.line }, gLine);
+        tube(pts, gLine, r.line);
         el('path', { d: path, class: 'rhit', 'data-line': r.line }, gHit);
 
         const [bx, by] = nearestOn(pts, px(r.badge));
@@ -1129,15 +1135,10 @@
         flush();
       }
       for (const run of mixed) {
+        // Its own tram-blue base, whatever line happens to be drawn on top on this road.
+        el('path', { d: d(run), class: 'rline rbase TRAM', 'stroke-width': LINE_W }, gMix);
         el('path', { d: twistPath(run, LINE_W), class: 'rtwist' }, gMix);
-      }
-      // The same tube shading on every line, twisted or not. Each layer is one group with the
-      // see-through applied to the group as a whole, so where lines run together the shading
-      // does not get darker for each extra line.
-      for (const r of ROUTES) {
-        const t = tubeShading(shapes[r.line], LINE_W);
-        for (const d of t.shade) el('path', { d, class: 'rshade', 'stroke-width': LINE_W * 0.28, 'data-line': r.line }, gShade);
-        el('path', { d: t.light, class: 'rlight', 'stroke-width': LINE_W * 0.16, 'data-line': r.line }, gLight);
+        tube(run, gMix);
       }
 
 
