@@ -6,7 +6,8 @@
   <title>Dorp Transit</title>
 
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#e4ebf3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Transit">
@@ -35,15 +36,17 @@
       --extra:      #4f46e5;
       --extra-deep: #3730a3;
 
-      --bg:        #f2f6fb;
-      --surface:   #ffffff;
-      --border:    #dae6f2;
+      --bg:        #e4ebf3;
+      --surface:   #f9fbfd;
+      --border:    #d3deea;
+      /* Buttons are a soft tint of the page rather than white boxes with an outline. */
+      --chip:      rgba(11, 29, 46, 0.07);
       --text:      #0b1d2e;
       --text-soft: #4a6a85;
       --text-mute: #8ba9c2;
       --rail:      #c9dcec;
-      --lake:      #dde9f5;
-      --lake-text: #7f9fbd;
+      --lake:      #d3e1ef;
+      --lake-text: #6f8fae;
       --shadow:    0 1px 2px rgba(13,45,80,0.06), 0 8px 28px rgba(13,45,80,0.10);
     }
 
@@ -61,6 +64,7 @@
         --bg:        #0b1220;
         --surface:   #151f30;
         --border:    #26374f;
+        --chip:      rgba(234, 242, 251, 0.08);
         --text:      #eaf2fb;
         --text-soft: #9fb6cf;
         --text-mute: #6b8299;
@@ -153,9 +157,9 @@
       flex: none;
       width: 40px; height: 40px;
       display: flex; align-items: center; justify-content: center;
-      border: 1px solid var(--border);
+      border: none;
       border-radius: 12px;
-      background: var(--surface);
+      background: var(--chip);
       color: var(--text);
       font-size: 1.1rem;
       font-weight: 700;
@@ -280,9 +284,9 @@
       width: 100%;
       margin-bottom: 0.7rem;
       padding: 0.6rem 0.85rem;
-      border: 1px solid var(--border);
+      border: none;
       border-radius: 14px;
-      background: var(--surface);
+      background: var(--chip);
       color: var(--text-soft);
       font-size: 0.85rem;
       font-weight: 700;
@@ -308,16 +312,16 @@
       min-width: 44px;
       height: 32px;
       padding: 0 0.7rem;
-      border: 1.5px solid var(--border);
+      border: none;
       border-radius: 10px;
-      background: var(--surface);
+      background: var(--chip);
       color: var(--text-soft);
       font-family: inherit;
       font-size: 0.85rem;
       font-weight: 800;
       cursor: pointer;
     }
-    .linechip.on { color: #fff; border-color: var(--livery, var(--text)); background: var(--livery, var(--text)); }
+    .linechip.on { color: #fff; background: var(--livery, var(--text)); }
     .linechip.all.on { color: var(--bg); }
 
     .list { display: flex; flex-direction: column; gap: 0.5rem; transition: opacity 0.22s ease, transform 0.22s ease; }
@@ -1014,12 +1018,79 @@
       new ResizeObserver(() => drawHomeMap()).observe(box);
     }
 
-    function openLine(line) {
+    // ── Where you are ──
+    // A trip with a return trip opens in the direction that starts nearest to you: around
+    // Dorp that is "Naar Lindelaan", around Lindelaan "Naar Dorp". Without a location (not
+    // allowed, too slow, or far from both ends) it opens in the direction you used last.
+    let here = null;   // { lat, lon, at }
+    const HERE_FRESH_MS = 2 * 60_000, NEAR_KM = 3;
+
+    function locate(timeoutMs) {
+      if (!navigator.geolocation) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const done = (v) => { clearTimeout(t); resolve(v); };
+        // Our own timer too: while the permission prompt is open, the browser's timeout waits.
+        const t = setTimeout(() => resolve(here), timeoutMs + 500);
+        navigator.geolocation.getCurrentPosition(
+          (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; done(here); },
+          () => done(null),
+          { maximumAge: HERE_FRESH_MS, timeout: timeoutMs },
+        );
+      });
+    }
+
+    function kmTo(codes) {
+      const rad = Math.PI / 180;
+      let best = Infinity;
+      for (const s of state.stops) {
+        if (!codes.includes(s.code)) continue;
+        const dLat = (s.lat - here.lat) * rad, dLon = (s.lon - here.lon) * rad;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(here.lat * rad) * Math.cos(s.lat * rad) * Math.sin(dLon / 2) ** 2;
+        best = Math.min(best, 12742 * Math.asin(Math.sqrt(a)));
+      }
+      return best;
+    }
+
+    const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
+    function rememberDir(trip) {
+      if (!trip.pair) return;
+      try { localStorage.setItem(dirKey(trip), trip.id); } catch (_) { /* private mode: no memory */ }
+    }
+    function lastDir(trip) {
+      try { return tripById(localStorage.getItem(dirKey(trip))) || trip; } catch (_) { return trip; }
+    }
+
+    function nearerEnd(trip) {
+      const back = trip.pair && tripById(trip.pair);
+      if (!back) return trip;
+      if (!here) return lastDir(trip);
+      const a = kmTo(trip.from), b = kmTo(back.from);
+      if (Math.min(a, b) > NEAR_KM) return lastDir(trip);
+      return b < a ? back : trip;
+    }
+
+    // Already allowed earlier: fetch a position quietly, so the first tap needn't wait for it.
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
+      if (p.state === 'granted') locate(8000);
+    }).catch(() => {});
+
+    let opening = false;
+    async function openLine(line) {
       const r = ROUTES.find((x) => x.line === line);
-      if (!r || !tripById(r.trip)) return;
+      if (!r || !tripById(r.trip) || opening) return;
+      let trip = tripById(r.trip);
+      if (trip.pair) {
+        opening = true;
+        try {
+          // Location turned down: don't ask again, just fall back to the last direction.
+          const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
+          if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(4000);
+        } finally { opening = false; }
+        trip = nearerEnd(trip);
+      }
       // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
       state.line = null;
-      openTrip(r.trip);
+      openTrip(trip.id);
     }
 
     function openTrip(id, animate) {
@@ -1028,6 +1099,7 @@
       // A different trip has different stops: the map must be rebuilt for it.
       if (state.trip && state.trip.id !== id) resetMap();
       state.trip = trip;
+      rememberDir(trip);
       state.loaded = false;
       state.deps = [];
       // When flipping in place we keep the old board (dimmed by .reloading) and let the new
