@@ -1301,9 +1301,9 @@
       return [x + dx / wsum, y + dy / wsum];
     }
 
-    // While the map is showing, follow your position (only once location is allowed — the map
-    // never asks by itself; the first tap on a line does). Redraw only after a real move.
-    let hereWatch = null, hereDrawn = null;
+    // While the map is showing, follow your position. The first time the map opens this asks
+    // for location, so the dot is there straight away. Redraw only after a real move.
+    let hereWatch = null, hereDrawn = null, hereRefused = false;
     function followHere(on) {
       if (!navigator.geolocation) return;
       if (!on) {
@@ -1311,21 +1311,16 @@
         hereWatch = null;
         return;
       }
-      if (hereWatch != null) return;
-      navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
-        if (p.state !== 'granted' || hereWatch != null || state.screen !== 'home') return;
-        hereWatch = navigator.geolocation.watchPosition((pos) => {
-          here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
-          const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
-          if (moved) { hereDrawn = here; drawHomeMap(); }
-        }, () => {}, { maximumAge: 30_000 });
-      }).catch(() => {});
+      if (hereWatch != null || hereRefused) return;
+      hereWatch = navigator.geolocation.watchPosition((pos) => {
+        here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
+        const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
+        if (moved) { hereDrawn = here; drawHomeMap(); }
+      }, (err) => {
+        // Turned down: stop, and don't ask again until the page is reloaded.
+        if (err.code === err.PERMISSION_DENIED) { hereRefused = true; followHere(false); }
+      }, { maximumAge: 30_000 });
     }
-
-    // Already allowed earlier: fetch a position quietly, so the first tap needn't wait for it.
-    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
-      if (p.state === 'granted') locate(8000).then(() => drawHomeMap());
-    }).catch(() => {});
 
     let opening = false;
     async function openLine(line) {
