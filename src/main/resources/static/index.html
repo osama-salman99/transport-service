@@ -216,8 +216,10 @@
     .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
     /* Shading that makes the twisted stretch look like a round cable. */
     .rshade, .rlight { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; transition: opacity 0.15s; }
-    .rshade { stroke: rgba(0, 0, 0, 0.16); }
-    .rlight { stroke: rgba(255, 255, 255, 0.22); }
+    .rshade { stroke: #000; }
+    .rlight { stroke: #fff; }
+    .rshades { opacity: 0.16; }
+    .rlights { opacity: 0.22; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
@@ -906,8 +908,8 @@
     // A stretch of tram line that a bus shares is drawn as a twisted cable: red bands wind round
     // the blue line. Each band's edges bend the way a stripe on a real twisted cable does (steep
     // across the middle, curving along the line at its sides), and a soft shadow at the edges
-    // with a highlight near the top makes the line look round. The bands stay inside the line,
-    // so it keeps its thickness. Returns the red bands (filled) and the shading strokes.
+    // with a highlight near the top (tubeShading, shared with every line) makes it look round.
+    // The bands stay inside the line, so it keeps its thickness. Returns the red bands.
     function twistPath(run, w) {
       const P = 18, LEAN = 6;               // pixels per red+blue pair; how far a band edge winds
       const pts = resample(run, 1);
@@ -945,8 +947,22 @@
         const c1 = c + P / 2;
         red += 'M' + fmt([...edge(c, 1), ...side(c + LEAN, c1 + LEAN, w / 2), ...edge(c1, -1), ...side(c1 - LEAN, c - LEAN, -w / 2)]) + 'Z';
       }
-      const along = (off) => { const out = []; for (let s = 0; s <= L; s += 1) out.push(at(s, off)); return 'M' + fmt(out); };
-      return { red, shade: [along(w * 0.36), along(-w * 0.36)], light: along(-w * 0.14), w };
+      return red;
+    }
+
+    // Every line is drawn as a round tube: a soft shadow along both edges and a highlight just
+    // off the middle. These are the shading strokes for one line, as offsets from its centre.
+    function tubeShading(line, w) {
+      const pts = resample(line, 1);
+      const along = (off) => {
+        const out = pts.map((p, i) => {
+          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          return [p[0] - (b[1] - a[1]) / l * off, p[1] + (b[0] - a[0]) / l * off];
+        });
+        return 'M' + out.map((p) => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join('L');
+      };
+      return { shade: [along(w * 0.36), along(-w * 0.36)], light: along(-w * 0.14) };
     }
 
     // The same polyline with a point at least every `step` pixels.
@@ -1038,7 +1054,9 @@
           .textContent = 'Vijver';
       }
       const gFlow = el('g', { class: 'rflow' }, svg);
-      const gLine = el('g', {}, svg), gMix = el('g', {}, svg), gHit = el('g', {}, svg);
+      const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
+      const gShade = el('g', { class: 'rshades' }, svg), gLight = el('g', { class: 'rlights' }, svg);
+      const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
       const drawn = {};
@@ -1108,10 +1126,15 @@
         flush();
       }
       for (const run of mixed) {
-        const t = twistPath(run, LINE_W);
-        el('path', { d: t.red, class: 'rtwist' }, gMix);
-        for (const d of t.shade) el('path', { d, class: 'rshade', 'stroke-width': t.w * 0.28 }, gMix);
-        el('path', { d: t.light, class: 'rlight', 'stroke-width': t.w * 0.16 }, gMix);
+        el('path', { d: twistPath(run, LINE_W), class: 'rtwist' }, gMix);
+      }
+      // The same tube shading on every line, twisted or not. Each layer is one group with the
+      // see-through applied to the group as a whole, so where lines run together the shading
+      // does not get darker for each extra line.
+      for (const r of ROUTES) {
+        const t = tubeShading(shapes[r.line], LINE_W);
+        for (const d of t.shade) el('path', { d, class: 'rshade', 'stroke-width': LINE_W * 0.28, 'data-line': r.line }, gShade);
+        el('path', { d: t.light, class: 'rlight', 'stroke-width': LINE_W * 0.16, 'data-line': r.line }, gLight);
       }
 
       const spot = hereOnMap();
