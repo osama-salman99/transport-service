@@ -245,11 +245,12 @@
     .rhere { pointer-events: none; }
     .rhere-stop { stop-color: #22c55e; }
 
-    .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 3.5px; }
+    .rstop { fill: var(--surface); }
+    .rring { pointer-events: none; }
     .rcore { fill: var(--text-soft); }
-    .rstop.TRAM { stroke: var(--bus-blue); }  .rcore.TRAM { fill: var(--bus-blue); }
-    .rstop.BUS  { stroke: var(--bus-red); }   .rcore.BUS  { fill: var(--bus-red); }
-    .rstop.MIX  { stroke: url(#stopmix); }    .rcore.MIX  { fill: url(#stopmix); }
+    .rcore.TRAM { fill: var(--bus-blue); }
+    .rcore.BUS  { fill: var(--bus-red); }
+    .rcore.MIX  { fill: url(#stopmix); }
     .rmix-blue { fill: var(--bus-blue); }
     .rmix-red  { fill: var(--bus-red); }
     .rstop-glow, .rstop-lit { pointer-events: none; }
@@ -859,7 +860,9 @@
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const LINE_W = 7, BEND_R = 30;
-    const STOP_R = 11;   // every stop the same size, however many lines call there
+    // Every stop the same size, however many lines call there. The ring's length (2πr = 72)
+    // holds a whole number of red+blue twist pairs, so a striped ring has no seam.
+    const STOP_R = 72 / (2 * Math.PI);
 
     // Round every corner of a polyline into a curve of about radius r, sampled into points
     // (each corner cut back by r along both of its legs, joined by a quadratic curve).
@@ -1210,11 +1213,17 @@
           [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 0, offset: 0.42 }, { opacity: 0, offset: 1 }],
           { duration: FLOW.ms, iterations: Infinity, delay: -((((0.13 - f) % 1) + 1) % 1) * FLOW.ms });
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
-        // A ring in the line's colour around a solid dot of the same colour.
-        el('circle', { cx: x, cy: y, r: r - 1.75, class: `rstop ${kind}` }, gStop);
-        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - 3.5, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
-        el('circle', { cx: x, cy: y, r: r * 0.5, class: `rcore ${kind}` }, gStop);
-        const g = r + 6;
+        // The ring is a loop of the line itself: same width, same shading, and the same twist
+        // where trams and buses both stop, so the line runs into it and carries on.
+        el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
+        const loop = [];
+        for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
+        el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gStop);
+        if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W), class: 'rtwist' }, gStop);
+        tube(loop, gStop);
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
+        el('circle', { cx: x, cy: y, r: r - LINE_W / 2 - 2.5, class: `rcore ${kind}` }, gStop);
+        const g = r + LINE_W / 2 + 4;
         const [lx, ly, anchor] = {
           r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
           b: [x, y + g + 5, 'middle'], br: [x + g * 0.8, y + g * 0.9 + 2, 'start'],
