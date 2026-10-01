@@ -1017,7 +1017,8 @@
     function openLine(line) {
       const r = ROUTES.find((x) => x.line === line);
       if (!r || !tripById(r.trip)) return;
-      state.line = line;
+      // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
+      state.line = null;
       openTrip(r.trip);
     }
 
