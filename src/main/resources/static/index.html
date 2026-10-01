@@ -1370,6 +1370,9 @@
         return;
       }
       if (hereWatch != null || hereRefused) return;
+      // Ask for the precise (GPS) fix: without it phones answer from Wi-Fi and cell towers,
+      // which can put you hundreds of metres off. The phone usually sends a rough fix first and
+      // sharpens it within seconds, and each sharper one redraws the glow.
       hereWatch = navigator.geolocation.watchPosition((pos) => {
         here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
         const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
@@ -1377,7 +1380,7 @@
       }, (err) => {
         // Turned down: stop, and don't ask again until the page is reloaded.
         if (err.code === err.PERMISSION_DENIED) { hereRefused = true; followHere(false); }
-      }, { maximumAge: 30_000 });
+      }, { enableHighAccuracy: true, maximumAge: 5_000 });
     }
 
     let opening = false;
