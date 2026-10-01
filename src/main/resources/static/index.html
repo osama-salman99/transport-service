@@ -245,15 +245,20 @@
     .rhere { pointer-events: none; }
     .rhere-stop { stop-color: #22c55e; }
 
-    .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 2.5px; }
+    .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 3.5px; }
     .rcore { fill: var(--text-soft); }
+    .rstop.TRAM { stroke: var(--bus-blue); }  .rcore.TRAM { fill: var(--bus-blue); }
+    .rstop.BUS  { stroke: var(--bus-red); }   .rcore.BUS  { fill: var(--bus-red); }
+    .rstop.MIX  { stroke: url(#stopmix); }    .rcore.MIX  { fill: url(#stopmix); }
+    .rmix-blue { fill: var(--bus-blue); }
+    .rmix-red  { fill: var(--bus-red); }
     .rstop-glow, .rstop-lit { pointer-events: none; }
     .rstop-glow { fill-opacity: 0.3; }
     .rstop-glow.TRAM { fill: var(--bus-blue); }
     .rstop-glow.BUS  { fill: var(--bus-red); }
-    .rstop-lit { fill: none; stroke-width: 2.5px; }
-    .rstop-lit.TRAM { stroke: var(--bus-blue); }
-    .rstop-lit.BUS  { stroke: var(--bus-red); }
+    .rstop-lit { fill-opacity: 0.35; }
+    .rstop-lit.TRAM { fill: var(--bus-blue); }
+    .rstop-lit.BUS  { fill: var(--bus-red); }
     #homemap .rstop-glow.dim, #homemap .rstop-lit.dim { visibility: hidden; }
     .rlake { fill: var(--lake); }
     .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
@@ -1184,9 +1189,20 @@
       }
 
 
+      // Where trams and buses both stop, the stop is striped red and blue like the twisted line.
+      const P = 8;
+      const mix = el('pattern', { id: 'stopmix', patternUnits: 'userSpaceOnUse', width: P, height: P, patternTransform: 'rotate(45)' }, el('defs', {}, svg));
+      el('rect', { width: P, height: P, class: 'rmix-blue' }, mix);
+      el('rect', { width: P / 2, height: P, class: 'rmix-red' }, mix);
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = STOP_R * Math.min(1, sc);
+        // A stop wears the colour of the lines that pass through it.
+        const modes = new Set(ROUTES.filter((rt) => {
+          const [nx, ny] = nearestOn(shapes[rt.line], [x, y]);
+          return Math.hypot(nx - x, ny - y) < 2;
+        }).map((rt) => modeOf(rt.line)));
+        const kind = modes.size > 1 ? 'MIX' : [...modes][0] ?? '';
         // As a pulse passes, the stop lights up in that line's colour: a soft glow behind it and
         // its ring, timed to the moment the pulse is on it.
         const lights = still ? [] : (passes.get(st.code) ?? []);
@@ -1194,9 +1210,10 @@
           [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 0, offset: 0.42 }, { opacity: 0, offset: 1 }],
           { duration: FLOW.ms, iterations: Infinity, delay: -((((0.13 - f) % 1) + 1) % 1) * FLOW.ms });
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
-        el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
-        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
-        el('circle', { cx: x, cy: y, r: r * 0.48, class: 'rcore' }, gStop);   // a solid centre, never empty
+        // A ring in the line's colour around a solid dot of the same colour.
+        el('circle', { cx: x, cy: y, r: r - 1.75, class: `rstop ${kind}` }, gStop);
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - 3.5, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
+        el('circle', { cx: x, cy: y, r: r * 0.5, class: `rcore ${kind}` }, gStop);
         const g = r + 6;
         const [lx, ly, anchor] = {
           r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
