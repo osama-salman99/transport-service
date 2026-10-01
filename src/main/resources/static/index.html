@@ -240,6 +240,10 @@
     #homemap .dim { opacity: 0.18; }
     #homemap .rbaked { transition: opacity 0.15s; }
     #homemap .pressing .rbaked { opacity: 0; }
+    /* A blurred layer is only shown as its picture: live, the blur is redone every frame. */
+    #homemap svg > g[filter]:not(.rlive) { display: none; }
+    #homemap .rfadein image { animation: rfadein 0.3s ease-out; }
+    @keyframes rfadein { from { opacity: 0; } }
 
     /* The glow flowing along each line toward where a tap would take you. */
     .rglow { fill: none; stroke-linecap: round; pointer-events: none; transition: opacity 0.15s; }
@@ -1273,46 +1277,157 @@
       }
 
       box.replaceChildren(svg);
-      bakeFilters(svg, W, H);
+      bakeMelt(svg, gGooFill, gGooEdge, W, H);
     }
 
     // The melted layers are blurred, and a blur under moving things is redone on every frame
     // of the animation, which made the map lag on phones. They never change, so each is drawn
     // once into a picture, and the picture replaces it.
-    async function bakeFilters(svg, W, H) {
-      const NS = 'http://www.w3.org/2000/svg';
-      const k = Math.min(3 * Math.min(3, devicePixelRatio || 1), Math.sqrt(6e6 / (W * H)));
-      for (const g of [...svg.querySelectorAll('g[filter]')]) {
-        const id = g.getAttribute('filter').match(/#([^)]+)/)[1];
-        const out = document.createElementNS(NS, 'svg');
-        for (const [a, v] of [['xmlns', NS], ['viewBox', `0 0 ${W} ${H}`], ['width', Math.round(W * k)], ['height', Math.round(H * k)]]) out.setAttribute(a, v);
-        out.appendChild(document.createElementNS(NS, 'defs')).append(svg.querySelector('#' + id).cloneNode(true));
-        const copy = out.appendChild(document.createElementNS(NS, 'g'));
-        copy.setAttribute('filter', `url(#${id})`);
-        // The picture is drawn outside the page, so the colours from the stylesheet are written in.
-        for (const c of g.children) {
-          const n = copy.appendChild(c.cloneNode());
-          n.removeAttribute('class');
-          const cs = getComputedStyle(c);
-          for (const prop of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) n.setAttribute(prop, cs.getPropertyValue(prop));
+    // The melted lines are blurred and sharpened again ("gooey"), which costs seconds on a phone
+    // if the browser does it on the page: everything freezes meanwhile. So a background worker
+    // does it in plain arrays and hands back two finished pictures — the colour fill and the
+    // shadowed edge — and the page only ever shows those (live, the blur would also be redone
+    // every frame). The pictures are kept in the browser's cache, so opening the page again
+    // reuses them. Each layer fades in when its picture is ready.
+    function meltWorker() {
+      onmessage = async ({ data: { id, shapes, W, H, k, goo, erode, edgeA } }) => {
+        const w = Math.round(W * k), h = Math.round(H * k), n = w * h;
+        // The blur is smooth, so it is worked out at half the size and read back in between.
+        const S = 2, kl = k / S, wl = Math.ceil(w / S) + 1, hl = Math.ceil(h / S) + 1, nl = wl * hl;
+        const cv = new OffscreenCanvas(wl, hl), ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.scale(kl, kl);
+        ctx.lineCap = ctx.lineJoin = 'round';
+        for (const s of shapes) {
+          if (s.d) { ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.stroke(new Path2D(s.d)); }
+          else { ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 2 * Math.PI); ctx.fill(); }
         }
-        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml' }));
+        const px = ctx.getImageData(0, 0, wl, hl).data;
+        // Premultiplied colour, so a blurred edge doesn't darken.
+        const v = new Float32Array(nl * 4);
+        for (let q = 0; q < nl * 4; q += 4) {
+          const a = px[q + 3] / 255;
+          v[q] = px[q] * a; v[q + 1] = px[q + 1] * a; v[q + 2] = px[q + 2] * a; v[q + 3] = a;
+        }
+        // A Gaussian blur as three box blurs (as browsers do it), rows then columns.
+        const r = Math.max(1, Math.floor(Math.floor(goo * kl * 3 * Math.sqrt(2 * Math.PI) / 4 + 0.5) / 2)), div = 2 * r + 1;
+        const len = Math.max(wl, hl), A = new Float32Array(len * 4), B = new Float32Array(len * 4);
+        const box = (src, dst, m) => {
+          for (let c = 0; c < 4; c++) {
+            let sum = 0;
+            for (let x = 0; x < r && x < m; x++) sum += src[x * 4 + c];
+            for (let x = 0; x < m; x++) {
+              if (x + r < m) sum += src[(x + r) * 4 + c];
+              dst[x * 4 + c] = sum / div;
+              if (x - r >= 0) sum -= src[(x - r) * 4 + c];
+            }
+          }
+        };
+        const blur = (m, start, step) => {
+          for (let x = 0, q = start; x < m * 4; x += 4, q += step) { A[x] = v[q]; A[x + 1] = v[q + 1]; A[x + 2] = v[q + 2]; A[x + 3] = v[q + 3]; }
+          box(A, B, m); box(B, A, m); box(A, B, m);
+          for (let x = 0, q = start; x < m * 4; x += 4, q += step) { v[q] = B[x]; v[q + 1] = B[x + 1]; v[q + 2] = B[x + 2]; v[q + 3] = B[x + 3]; }
+        };
+        for (let y = 0; y < hl; y++) blur(wl, y * wl * 4, 4);
+        for (let x = 0; x < wl; x++) blur(hl, x * 4, wl * 4);
+        // Back at full size: sharpen the edge (alpha × 24 − 11) and un-premultiply the colour.
+        const fill = new ImageData(w, h), f = fill.data, al = new Float32Array(n);
+        for (let y = 0; y < h; y++) {
+          const fy = (y + 0.5) / S - 0.5, y0 = Math.max(0, Math.floor(fy)), ty = fy - Math.floor(fy);
+          for (let x = 0; x < w; x++) {
+            const fx = (x + 0.5) / S - 0.5, x0 = Math.max(0, Math.floor(fx)), tx = fx - Math.floor(fx);
+            const a = (y0 * wl + x0) * 4, b = a + 4, c = a + wl * 4, d = c + 4;
+            const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+            const aa = v[a + 3] * w00 + v[b + 3] * w10 + v[c + 3] * w01 + v[d + 3] * w11;
+            const o = 24 * aa - 11;
+            if (o <= 0) continue;
+            const p = y * w + x, q = p * 4, oc = Math.min(1, o);
+            al[p] = oc;
+            f[q] = (v[a] * w00 + v[b] * w10 + v[c] * w01 + v[d] * w11) / aa;
+            f[q + 1] = (v[a + 1] * w00 + v[b + 1] * w10 + v[c + 1] * w01 + v[d + 1] * w11) / aa;
+            f[q + 2] = (v[a + 2] * w00 + v[b + 2] * w10 + v[c + 2] * w01 + v[d + 2] * w11) / aa;
+            f[q + 3] = oc * 255;
+          }
+        }
+        // The edge: the shape minus the shape shrunk by `erode`, in a faint black. Shrinking is
+        // the smallest value in a square around each point, done in rows then columns, in blocks
+        // so each point costs a few steps whatever the size of the square.
+        const e = Math.max(1, Math.round(erode * k)), L = 2 * e + 1;
+        const M = Math.max(w, h) + 2 * e, line = new Float32Array(M), gg = new Float32Array(M), hh = new Float32Array(M);
+        const minLine = (src, dst, m, start, step) => {
+          const end = m + 2 * e;
+          line.fill(0, 0, end);
+          for (let x = 0, q = start; x < m; x++, q += step) line[x + e] = src[q];
+          for (let i = 0; i < end; i++) gg[i] = i % L === 0 ? line[i] : (gg[i - 1] < line[i] ? gg[i - 1] : line[i]);
+          for (let i = end - 1; i >= 0; i--) hh[i] = i % L === L - 1 || i === end - 1 ? line[i] : (hh[i + 1] < line[i] ? hh[i + 1] : line[i]);
+          for (let x = 0, q = start; x < m; x++, q += step) { const a = hh[x], b = gg[x + 2 * e]; dst[q] = a < b ? a : b; }
+        };
+        const t = new Float32Array(n), inner = new Float32Array(n);
+        for (let y = 0; y < h; y++) minLine(al, t, w, y * w, 1);
+        for (let x = 0; x < w; x++) minLine(t, inner, h, x, w);
+        const edge = new ImageData(w, h), g = edge.data;
+        for (let p = 0; p < n; p++) if (al[p]) g[p * 4 + 3] = edgeA * al[p] * (1 - inner[p]) * 255;
+        const png = (im) => { const c = new OffscreenCanvas(w, h); c.getContext('2d').putImageData(im, 0, 0); return c.convertToBlob({ type: 'image/png' }); };
+        const [pf, pe] = await Promise.all([png(fill), png(edge)]);
+        postMessage({ id, fill: pf, edge: pe });
+      };
+    }
+    let melter = null, meltJobs = 0;
+    const meltWaiting = new Map(), meltMade = new Map();   // recipe → promise of the two picture addresses
+    function meltPictures(job) {
+      const key = JSON.stringify(job);
+      if (meltMade.has(key)) return meltMade.get(key);
+      const made = (async () => {
+        let cache = null, name = null;
         try {
-          const img = new Image();
-          img.src = url;
-          await img.decode();
-          const cv = document.createElement('canvas');
-          cv.width = Math.round(W * k); cv.height = Math.round(H * k);
-          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-          const png = await new Promise((res) => cv.toBlob(res));
-          if (!png || !svg.isConnected) return;
-          const pic = document.createElementNS(NS, 'image');
-          for (const [a, v] of [['href', URL.createObjectURL(png)], ['x', 0], ['y', 0], ['width', W], ['height', H], ['preserveAspectRatio', 'none']]) pic.setAttribute(a, v);
-          g.removeAttribute('filter');
-          g.classList.add('rbaked');
-          g.replaceChildren(pic);
-        } catch { /* the live layer stays */ } finally { URL.revokeObjectURL(url); }
-      }
+          const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+          name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+          cache = await caches.open('map-melt-v1');
+          const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
+          if (a && b) return { fill: URL.createObjectURL(await a.blob()), edge: URL.createObjectURL(await b.blob()), cached: true };
+        } catch { cache = null; /* no cache here: just make them */ }
+        melter ??= new Worker(URL.createObjectURL(new Blob([`(${meltWorker})()`], { type: 'text/javascript' })));
+        melter.onmessage = ({ data }) => { meltWaiting.get(data.id)?.(data); meltWaiting.delete(data.id); };
+        const id = ++meltJobs;
+        const out = await new Promise((res, rej) => {
+          meltWaiting.set(id, res);
+          melter.onerror = (e) => { meltWaiting.delete(id); rej(e); };
+          melter.postMessage({ id, ...job });
+        });
+        if (cache) {
+          const put = (b, n) => cache.put(name + n, new Response(b, { headers: { 'content-type': 'image/png' } }));
+          Promise.all([put(out.fill, '-fill'), put(out.edge, '-edge')]).catch(() => {});
+        }
+        return { fill: URL.createObjectURL(out.fill), edge: URL.createObjectURL(out.edge), cached: false };
+      })();
+      if (meltMade.size > 8) meltMade.delete(meltMade.keys().next().value);
+      meltMade.set(key, made);
+      made.catch(() => meltMade.delete(key));
+      return made;
+    }
+
+    function bakeMelt(svg, gFill, gEdge, W, H) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const k = Math.min(1.5 * Math.min(3, devicePixelRatio || 1), Math.sqrt(5e6 / (W * H)));
+      // The shapes, with the colours from the stylesheet written in (the worker has no page).
+      const shapes = [...gFill.children].map((c) => {
+        const cs = getComputedStyle(c);
+        return c.tagName === 'path'
+          ? { d: c.getAttribute('d'), c: cs.stroke, w: parseFloat(cs.strokeWidth) }
+          : { x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r'), c: cs.fill };
+      });
+      const show = (g, href, fade) => {
+        const pic = document.createElementNS(NS, 'image');
+        for (const [a, v] of [['href', href], ['x', 0], ['y', 0], ['width', W], ['height', H], ['preserveAspectRatio', 'none']]) pic.setAttribute(a, v);
+        g.removeAttribute('filter');
+        g.classList.add('rbaked');
+        g.classList.toggle('rfadein', fade);
+        g.replaceChildren(pic);
+      };
+      if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return; }
+      meltPictures({ shapes, W, H, k, goo: GOO, erode: LINE_W * 0.28, edgeA: 0.16 }).then((p) => {
+        if (!svg.isConnected) return;
+        show(gFill, p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
+      }, () => { if (svg.isConnected) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); } });
     }
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
