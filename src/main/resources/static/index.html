@@ -635,7 +635,7 @@
       TRAM: { css: 'var(--bus-blue)', light: '#0d59a8', dark: '#4b93e8' },
       BUS:  { css: 'var(--bus-red)',  light: '#e02620', dark: '#ff5449' },
     };
-    const lineModes = { '4': 'TRAM', '5': 'TRAM' };
+    const lineModes = { '4': 'TRAM', '5': 'TRAM' };  // every other tracked line (7, 8, 6) is a bus
     const modeOf = (line) => lineModes[String(line)] || 'BUS';
     const liveryColor = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).css;
     const liveryHex = (mode) => {
