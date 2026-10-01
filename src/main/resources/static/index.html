@@ -819,12 +819,12 @@
     // the line's number sits, on a stretch only that line uses. A stop with `on` sits on that
     // one line rather than in the middle of a bundle.
     const STATIONS = [
-      { code: 'NL:S:33456', x: 311, y: 413,  r: 10,  label: 'Station Molendijk', at: 'tl' },
-      { code: 'NL:S:29997', x: 201, y: 633, r: 10,  label: 'Dorpsplein Noord', at: 'r' },
-      { code: 'NL:S:9003', x: 201, y: 803, r: 10,  label: 'Dorpsplein Oost', at: 'r' },
-      { code: 'NL:S:9018', x: 105,  y: 718, r: 6.5, label: 'Dorpsplein West', at: 'b', on: '5' },
-      { code: 'NL:S:9012', x: 541, y: 153, r: 11,  label: 'Markt', at: 'b' },
-      { code: 'NL:S:9005', x: 376, y: 153, r: 11,  label: 'Lindelaan', at: 't' },
+      { code: 'NL:S:33456', x: 311, y: 413,  label: 'Station Molendijk', at: 'tl' },
+      { code: 'NL:S:29997', x: 201, y: 633, label: 'Dorpsplein Noord', at: 'r' },
+      { code: 'NL:S:9003', x: 201, y: 803, label: 'Dorpsplein Oost', at: 'r' },
+      { code: 'NL:S:9018', x: 105,  y: 718, label: 'Dorpsplein West', at: 'b', on: '5' },
+      { code: 'NL:S:9012', x: 541, y: 153, label: 'Markt', at: 'b' },
+      { code: 'NL:S:9005', x: 376, y: 153, label: 'Lindelaan', at: 't' },
     ];
     // Bends sit between stops, never on one, so every dot stays on its line once the bends
     // are rounded. Lines that share a road share the exact same points, so they merge into one.
@@ -852,6 +852,7 @@
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const LINE_W = 7, BEND_R = 30;
+    const STOP_R = 11;   // every stop the same size, however many lines call there
 
     // Round every corner of a polyline into a curve of about radius r, sampled into points
     // (each corner cut back by r along both of its legs, joined by a quadratic curve).
@@ -1124,7 +1125,7 @@
 
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
-        const r = st.r * Math.min(1, sc);
+        const r = STOP_R * Math.min(1, sc);
         el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
         const g = r + 6;
         const [lx, ly, anchor] = {
