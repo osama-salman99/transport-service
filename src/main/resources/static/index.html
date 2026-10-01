@@ -214,6 +214,10 @@
     .rline.TRAM { stroke: var(--bus-blue); }
     .rline.BUS  { stroke: var(--bus-red); }
     .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
+    /* Shading that makes the twisted stretch look like a round cable. */
+    .rshade, .rlight { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; transition: opacity 0.15s; }
+    .rshade { stroke: rgba(0, 0, 0, 0.16); }
+    .rlight { stroke: rgba(255, 255, 255, 0.22); }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
@@ -875,10 +879,13 @@
       return out;
     }
 
-    // Slanted red bands laid along a stretch of tram line that a bus shares, so the two colours
-    // wind round each other like a rope. The bands follow the line through its bends.
+    // A stretch of tram line that a bus shares is drawn as a twisted cable: red bands wind round
+    // the blue line. Each band's edges bend the way a stripe on a real twisted cable does (steep
+    // across the middle, curving along the line at its sides), and a soft shadow at the edges
+    // with a highlight near the top makes the line look round. The bands stay inside the line,
+    // so it keeps its thickness. Returns the red bands (filled) and the shading strokes.
     function twistPath(run, w) {
-      const P = 14, SLANT = 5;   // one red and one blue band per P pixels; how far a band leans
+      const P = 18, LEAN = 6;               // pixels per red+blue pair; how far a band edge winds
       const pts = resample(run, 1);
       const S = [0];
       for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -891,18 +898,31 @@
         const nx = -(b[1] - a[1]) / seg, ny = (b[0] - a[0]) / seg;
         return [a[0] + (b[0] - a[0]) * t + nx * off, a[1] + (b[1] - a[1]) * t + ny * off];
       };
-      const edge = (s0, s1, off) => {
-        const out = [], n = Math.max(1, Math.ceil(Math.abs(s1 - s0)));
-        for (let k = 0; k <= n; k++) out.push(at(s0 + (s1 - s0) * k / n, off));
+      const fmt = (q) => q.map((p) => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join('L');
+      // A band edge across the line: off runs side to side, and the edge's position along the
+      // line follows the stripe on a cylinder seen from the side (an arcsine).
+      const N = 10;
+      const edge = (c, dir) => {
+        const out = [];
+        for (let k = 0; k <= N; k++) {
+          const u = dir > 0 ? -1 + 2 * k / N : 1 - 2 * k / N;
+          out.push(at(c + LEAN * Math.asin(u) / (Math.PI / 2), u * w / 2));
+        }
         return out;
       };
-      let dd = '';
-      for (let s0 = P / 4; s0 < L + SLANT; s0 += P) {
-        const s1 = s0 + P / 2;
-        const poly = [...edge(s0 + SLANT, s1 + SLANT, w / 2), ...edge(s1 - SLANT, s0 - SLANT, -w / 2)];
-        dd += 'M' + poly.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
+      // Along one side of the line between two band edges.
+      const side = (s0, s1, off) => {
+        const out = [], n = Math.max(1, Math.ceil(Math.abs(s1 - s0)));
+        for (let k = 1; k < n; k++) out.push(at(s0 + (s1 - s0) * k / n, off));
+        return out;
+      };
+      let red = '';
+      for (let c = P / 4; c < L + LEAN; c += P) {
+        const c1 = c + P / 2;
+        red += 'M' + fmt([...edge(c, 1), ...side(c + LEAN, c1 + LEAN, w / 2), ...edge(c1, -1), ...side(c1 - LEAN, c - LEAN, -w / 2)]) + 'Z';
       }
-      return dd;
+      const along = (off) => { const out = []; for (let s = 0; s <= L; s += 1) out.push(at(s, off)); return 'M' + fmt(out); };
+      return { red, shade: [along(w * 0.36), along(-w * 0.36)], light: along(-w * 0.14), w };
     }
 
     // The same polyline with a point at least every `step` pixels.
@@ -1006,7 +1026,12 @@
         }
         flush();
       }
-      for (const run of mixed) el('path', { d: twistPath(run, LINE_W), class: 'rtwist' }, gMix);
+      for (const run of mixed) {
+        const t = twistPath(run, LINE_W);
+        el('path', { d: t.red, class: 'rtwist' }, gMix);
+        for (const d of t.shade) el('path', { d, class: 'rshade', 'stroke-width': t.w * 0.28 }, gMix);
+        el('path', { d: t.light, class: 'rlight', 'stroke-width': t.w * 0.16 }, gMix);
+      }
 
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
