@@ -238,6 +238,8 @@
     .rbadge:focus-visible rect { stroke: var(--text); stroke-width: 2px; }
     /* While a line is pressed the others step back, so you can see which one you hit. */
     #homemap .dim { opacity: 0.18; }
+    #homemap .rbaked { transition: opacity 0.15s; }
+    #homemap .pressing .rbaked { opacity: 0; }
 
     /* The glow flowing along each line toward where a tap would take you. */
     .rglow { fill: none; stroke-linecap: round; pointer-events: none; transition: opacity 0.15s; }
@@ -1271,10 +1273,52 @@
       }
 
       box.replaceChildren(svg);
+      bakeFilters(svg, W, H);
+    }
+
+    // The melted layers are blurred, and a blur under moving things is redone on every frame
+    // of the animation, which made the map lag on phones. They never change, so each is drawn
+    // once into a picture, and the picture replaces it.
+    async function bakeFilters(svg, W, H) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const k = Math.min(3 * Math.min(3, devicePixelRatio || 1), Math.sqrt(6e6 / (W * H)));
+      for (const g of [...svg.querySelectorAll('g[filter]')]) {
+        const id = g.getAttribute('filter').match(/#([^)]+)/)[1];
+        const out = document.createElementNS(NS, 'svg');
+        for (const [a, v] of [['xmlns', NS], ['viewBox', `0 0 ${W} ${H}`], ['width', Math.round(W * k)], ['height', Math.round(H * k)]]) out.setAttribute(a, v);
+        out.appendChild(document.createElementNS(NS, 'defs')).append(svg.querySelector('#' + id).cloneNode(true));
+        const copy = out.appendChild(document.createElementNS(NS, 'g'));
+        copy.setAttribute('filter', `url(#${id})`);
+        // The picture is drawn outside the page, so the colours from the stylesheet are written in.
+        for (const c of g.children) {
+          const n = copy.appendChild(c.cloneNode());
+          n.removeAttribute('class');
+          const cs = getComputedStyle(c);
+          for (const prop of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) n.setAttribute(prop, cs.getPropertyValue(prop));
+        }
+        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml' }));
+        try {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          const png = await new Promise((res) => cv.toBlob(res));
+          if (!png || !svg.isConnected) return;
+          const pic = document.createElementNS(NS, 'image');
+          for (const [a, v] of [['href', URL.createObjectURL(png)], ['x', 0], ['y', 0], ['width', W], ['height', H], ['preserveAspectRatio', 'none']]) pic.setAttribute(a, v);
+          g.removeAttribute('filter');
+          g.classList.add('rbaked');
+          g.replaceChildren(pic);
+        } catch { /* the live layer stays */ } finally { URL.revokeObjectURL(url); }
+      }
     }
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
     function hotLine(line) {
+      // The melted pictures can't fade one line, so they step back while a line is pressed.
+      $('homemap').querySelector('svg')?.classList.toggle('pressing', line != null);
       $('homemap').querySelectorAll('[data-line]').forEach((e) =>
         e.classList.toggle('dim', line != null && e.dataset.line !== line));
     }
@@ -1290,6 +1334,8 @@
         if (l) { e.preventDefault(); openLine(l); }
       });
       new ResizeObserver(() => drawHomeMap()).observe(box);
+      // The pictures hold the theme's colours, so a theme switch draws the map again.
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawHomeMap());
     }
 
     // ── Where you are ──
