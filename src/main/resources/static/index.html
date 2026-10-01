@@ -247,6 +247,14 @@
 
     .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 2.5px; }
     .rcore { fill: var(--text-soft); }
+    .rstop-glow, .rstop-lit { pointer-events: none; }
+    .rstop-glow { fill-opacity: 0.3; }
+    .rstop-glow.TRAM { fill: var(--bus-blue); }
+    .rstop-glow.BUS  { fill: var(--bus-red); }
+    .rstop-lit { fill: none; stroke-width: 2.5px; }
+    .rstop-lit.TRAM { stroke: var(--bus-blue); }
+    .rstop-lit.BUS  { stroke: var(--bus-red); }
+    #homemap .rstop-glow.dim, #homemap .rstop-lit.dim { visibility: hidden; }
     .rlake { fill: var(--lake); }
     .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
     .rlabel {
@@ -1096,11 +1104,21 @@
       };
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const period = FLOW.dash + FLOW.gap;
+      const passes = new Map();   // station code → the moments in a cycle a pulse crosses it
       for (const r of order) {
         const flow = flowOf(r, shapes[r.line], stationAt);
         if (!flow) continue;
         // A pulse sits on the sync station at the start of every cycle, on every line.
         const o = ((flow.phase % period) + period) % period;
+        for (const st of STATIONS) {
+          const q = stationAt(st.code), a = q && alongOn(flow.line, q);
+          if (!a || a.off > 2) continue;
+          // The pulse's middle is on the stop at this fraction of the cycle.
+          const f = ((((a.at - o - FLOW.dash / 2) % period) + period) % period) / period;
+          const list = passes.get(st.code) ?? [];
+          if (!list.some((x) => x.mode === modeOf(r.line) && Math.abs(x.f - f) < 0.03)) list.push({ f, mode: modeOf(r.line), line: r.line });
+          passes.set(st.code, list);
+        }
         for (const [cls, w] of [['outer', LINE_W * 3.2], ['inner', LINE_W * 2]]) {
           const path = el('path', {
             d: d(flow.line), class: `rglow ${cls} ${modeOf(r.line)}`, 'stroke-width': w,
@@ -1144,7 +1162,15 @@
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = STOP_R * Math.min(1, sc);
+        // As a pulse passes, the stop lights up in that line's colour: a soft glow behind it and
+        // its ring, timed to the moment the pulse is on it.
+        const lights = still ? [] : (passes.get(st.code) ?? []);
+        const pulse = (node, f) => node.animate(
+          [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 0, offset: 0.42 }, { opacity: 0, offset: 1 }],
+          { duration: FLOW.ms, iterations: Infinity, delay: -((((0.13 - f) % 1) + 1) % 1) * FLOW.ms });
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
         el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
         el('circle', { cx: x, cy: y, r: r * 0.48, class: 'rcore' }, gStop);   // a solid centre, never empty
         const g = r + 6;
         const [lx, ly, anchor] = {
