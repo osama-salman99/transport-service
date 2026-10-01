@@ -219,12 +219,7 @@
     .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
     .rgoo.TRAM { stroke: var(--bus-blue); }  .rgoo-disc.TRAM { fill: var(--bus-blue); }
     .rgoo.BUS  { stroke: var(--bus-red); }   .rgoo-disc.BUS  { fill: var(--bus-red); }
-    .rgoo-layer, .rtube-shine { pointer-events: none; }
-    .rtube-light { fill: none; stroke: #fff; stroke-linecap: butt; stroke-linejoin: round; transition: opacity 0.15s; }
-    .rtube-shine { opacity: 0.22; }
-    .rshade, .rlight { fill: none; stroke-linecap: butt; stroke-linejoin: round; pointer-events: none; transition: opacity 0.15s; }
-    .rshade { stroke: rgba(0, 0, 0, 0.16); }
-    .rlight { stroke: rgba(255, 255, 255, 0.22); }
+    .rgoo-layer { pointer-events: none; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
@@ -936,7 +931,7 @@
     // A stretch of tram line that a bus shares is drawn as a twisted cable: red bands wind round
     // the blue line. Each band's edges bend the way a stripe on a real twisted cable does (steep
     // across the middle, curving along the line at its sides), and a soft shadow at the edges
-    // with a highlight near the top (tubeShading, shared with every line) makes it look round.
+    // with a highlight near the top (the light on the melted shape) makes it look round.
     // The bands stay inside the line, so it keeps its thickness. Returns the red bands.
     function twistPath(run, w) {
       const P = 18, LEAN = 6;               // pixels per red+blue pair; how far a band edge winds
@@ -976,22 +971,6 @@
         red += 'M' + fmt([...edge(c, 1), ...side(c + LEAN, c1 + LEAN, w / 2), ...edge(c1, -1), ...side(c1 - LEAN, c - LEAN, -w / 2)]) + 'Z';
       }
       return red;
-    }
-
-    // Every line is drawn as a round tube: a soft shadow along both edges and a highlight just
-    // off the middle. These are the shading strokes for one line, as offsets from its centre.
-    function tubeShading(line, w) {
-      const pts = resample(line, 1);
-      const along = (off) => {
-        const out = pts.map((p, i) => {
-          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          return [p[0] - (b[1] - a[1]) / l * off, p[1] + (b[0] - a[0]) / l * off];
-        });
-        return 'M' + out.map((p) => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join('L');
-      };
-      // The highlight runs down the middle, so two lines that merge share one highlight.
-      return { shade: [along(w * 0.36), along(-w * 0.36)], light: along(0) };
     }
 
     // The same polyline with a point at least every `step` pixels.
@@ -1123,7 +1102,7 @@
       const gRing = el('g', {}, svg);   // stop rings sit under the lines, so a line runs into its ring
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gRingTop = el('g', {}, svg);   // a striped ring goes over the lines, so its stripes are not cut
-      const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg), gShine = el('g', { class: 'rtube-shine' }, svg);
+      const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
       const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
@@ -1154,7 +1133,6 @@
       };
       const tube = (pts, line, cls) => {
         melted(pts, cls, line);
-        el('path', { d: tubeShading(pts, LINE_W).light, class: 'rtube-light', 'stroke-width': LINE_W * 0.16, ...(line ? { 'data-line': line } : {}) }, gShine);
       };
       const drawn = {};
       const shapes = Object.fromEntries(ROUTES.map((r) => [r.line, clipToView(roundPath(runOff(r.pts).map(px), BEND_R * Math.min(1, sc)), W, H)]));
@@ -1342,7 +1320,7 @@
       };
       onmessage = async ({ data }) => {
         if (data.kind === 'here') return hereLit(data);
-        const { id, shapes, W, H, k, goo, erode, edgeA } = data;
+        const { id, shapes, holes, W, H, k, goo, tube, shadow, shine } = data;
         const w = Math.round(W * k), h = Math.round(H * k), n = w * h;
         // The blur is smooth, so it is worked out at half the size and read back in between.
         const S = 2, kl = k / S, wl = Math.ceil(w / S) + 1, hl = Math.ceil(h / S) + 1, nl = wl * hl;
@@ -1400,26 +1378,59 @@
             f[q + 3] = oc * 255;
           }
         }
-        // The edge: the shape minus the shape shrunk by `erode`, in a faint black. Shrinking is
-        // the smallest value in a square around each point, done in rows then columns, in blocks
-        // so each point costs a few steps whatever the size of the square.
-        const e = Math.max(1, Math.round(erode * k)), L = 2 * e + 1;
-        const M = Math.max(w, h) + 2 * e, line = new Float32Array(M), gg = new Float32Array(M), hh = new Float32Array(M);
-        const minLine = (src, dst, m, start, step) => {
-          const end = m + 2 * e;
-          line.fill(0, 0, end);
-          for (let x = 0, q = start; x < m; x++, q += step) line[x + e] = src[q];
-          for (let i = 0; i < end; i++) gg[i] = i % L === 0 ? line[i] : (gg[i - 1] < line[i] ? gg[i - 1] : line[i]);
-          for (let i = end - 1; i >= 0; i--) hh[i] = i % L === L - 1 || i === end - 1 ? line[i] : (hh[i + 1] < line[i] ? hh[i + 1] : line[i]);
-          for (let x = 0, q = start; x < m; x++, q += step) { const a = hh[x], b = gg[x + 2 * e]; dst[q] = a < b ? a : b; }
+        // The light. The melted shape is lit as ONE surface, so a join or a ring is shaded exactly
+        // like the lines running into it: no highlight stripes crossing each other. Its height is
+        // a rounded tube, worked out from how far each point is from the shape's edge (the inside
+        // of a stop counts as outside, so a ring is a tube too), and an overhead light from the
+        // upper left gives each tube its shadowed side and its shine.
+        for (const c of holes) {
+          const R2 = (c.r * k) ** 2, cx = c.x * k, cy = c.y * k;
+          for (let y = Math.max(0, Math.floor(cy - c.r * k)); y <= Math.min(h - 1, Math.ceil(cy + c.r * k)); y++)
+            for (let x = Math.max(0, Math.floor(cx - c.r * k)); x <= Math.min(w - 1, Math.ceil(cx + c.r * k)); x++)
+              if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 < R2) al[y * w + x] = -al[y * w + x];   // negative: a hole
+        }
+        // Distance to the edge: the exact squared distance, in columns then rows (Felzenszwalb).
+        const D = new Float32Array(n);
+        for (let p = 0; p < n; p++) D[p] = al[p] >= 0.5 ? 1e20 : 0;
+        const len2 = Math.max(w, h), fl = new Float64Array(len2), zz = new Float64Array(len2 + 1), vv = new Int32Array(len2), out1 = new Float64Array(len2);
+        const edt = (m, start, step) => {
+          for (let i = 0, q = start; i < m; i++, q += step) fl[i] = D[q];
+          let kk = 0; vv[0] = 0; zz[0] = -Infinity; zz[1] = Infinity;
+          for (let i = 1; i < m; i++) {
+            let sx;
+            for (;;) { const j = vv[kk]; sx = ((fl[i] + i * i) - (fl[j] + j * j)) / (2 * i - 2 * j); if (sx <= zz[kk] && kk > 0) kk--; else break; }
+            if (sx <= zz[kk]) { vv[0] = i; zz[0] = -Infinity; zz[1] = Infinity; kk = 0; continue; }
+            kk++; vv[kk] = i; zz[kk] = sx; zz[kk + 1] = Infinity;
+          }
+          kk = 0;
+          for (let i = 0; i < m; i++) { while (zz[kk + 1] < i) kk++; const j = vv[kk]; out1[i] = (i - j) * (i - j) + fl[j]; }
+          for (let i = 0, q = start; i < m; i++, q += step) D[q] = out1[i];
         };
-        const t = new Float32Array(n), inner = new Float32Array(n);
-        for (let y = 0; y < h; y++) minLine(al, t, w, y * w, 1);
-        for (let x = 0; x < w; x++) minLine(t, inner, h, x, w);
-        const edge = new ImageData(w, h), g = edge.data;
-        for (let p = 0; p < n; p++) if (al[p]) g[p * 4 + 3] = edgeA * al[p] * (1 - inner[p]) * 255;
+        for (let x = 0; x < w; x++) edt(h, x, w);
+        for (let y = 0; y < h; y++) edt(w, y * w, 1);
+        const R = tube * k, ht = new Float32Array(n);
+        for (let p = 0; p < n; p++) {
+          if (al[p] < 0.5) continue;
+          const dd = Math.min(R, Math.max(0, Math.sqrt(D[p]) - 0.5));
+          ht[p] = Math.sqrt(R * R - (R - dd) * (R - dd));
+        }
+        const Lx = -0.42, Ly = -0.6, Lz = 1, Ln = Math.hypot(Lx, Ly, Lz), lx = Lx / Ln, ly = Ly / Ln, lz = Lz / Ln;
+        const Hx = lx, Hy = ly, Hz = lz + 1, Hn = Math.hypot(Hx, Hy, Hz), hx = Hx / Hn, hy = Hy / Hn, hz = Hz / Hn;
+        const flatSpec = hz ** shine.power;
+        const shade = new ImageData(w, h), g = shade.data;
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+          const p = y * w + x, a = al[p];
+          if (a <= 0) continue;
+          const gx = (ht[p + 1] - ht[p - 1]) / 2, gy = (ht[p + w] - ht[p - w]) / 2, nn = Math.hypot(gx, gy, 1);
+          const nx = -gx / nn, ny = -gy / nn, nz = 1 / nn;
+          const dark = Math.max(0, lz - (nx * lx + ny * ly + nz * lz)) * shadow.k;
+          const sp = Math.max(0, (Math.max(0, nx * hx + ny * hy + nz * hz) ** shine.power - flatSpec) / (1 - flatSpec)) * shine.k;
+          const q = p * 4;
+          if (sp > dark) { g[q] = g[q + 1] = g[q + 2] = 255; g[q + 3] = Math.min(sp - dark, shine.max) * a * 255; }
+          else g[q + 3] = Math.min(dark - sp, shadow.max) * a * 255;
+        }
         const png = (im) => { const c = new OffscreenCanvas(w, h); c.getContext('2d').putImageData(im, 0, 0); return c.convertToBlob({ type: 'image/png' }); };
-        const [pf, pe] = await Promise.all([png(fill), png(edge)]);
+        const [pf, pe] = await Promise.all([png(fill), png(shade)]);
         postMessage({ id, fill: pf, edge: pe });
       };
     }
@@ -1443,7 +1454,7 @@
         try {
           const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
           name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
-          cache = await caches.open('map-melt-v1');
+          cache = await caches.open('map-melt-v2');
           const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
           if (a && b) {
             const fillPng = await a.blob();
@@ -1482,7 +1493,11 @@
         g.replaceChildren(pic);
       };
       if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return; }
-      meltPictures({ shapes, W, H, k, goo: GOO, erode: LINE_W * 0.28, edgeA: 0.16 }).then((p) => {
+      const holes = [...svg.querySelectorAll('.rstop')].map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') }));
+      meltPictures({
+        shapes, holes, W, H, k, goo: GOO, tube: LINE_W / 2,
+        shadow: { k: 0.5, max: 0.34 }, shine: { k: 0.5, power: 22, max: 0.42 },
+      }).then((p) => {
         if (!svg.isConnected) return;
         show(gFill, p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
         if (!here) return;
