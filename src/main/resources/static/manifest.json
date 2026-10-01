@@ -1,7 +1,7 @@
 {
-  "name": "Heuvelstad Transit",
+  "name": "Dorp Transit",
   "short_name": "Transit",
-  "description": "Live bus departures for the Heuvelstad Station ↔ Bergveld corridor.",
+  "description": "Live tram and bus departures between Dorp, Lindelaan and Molendijk.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

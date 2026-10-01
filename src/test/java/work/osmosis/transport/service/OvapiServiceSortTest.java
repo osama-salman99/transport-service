@@ -12,7 +12,7 @@ class OvapiServiceSortTest {
     /** A Departure with only the fields the sort + display care about set. */
     private static Departure dep(String id, long expectedEpochMs) {
         return new Departure(
-                "STOP", "Stop", "10:00", "10:00", 0, "21", id, "", "OP",
+                "STOP", "Stop", "10:00", "10:00", 0, "5", id, "", "TRAM", "",
                 expectedEpochMs, "j-" + id, "2026-07-29", null);
     }
 

@@ -55,7 +55,7 @@ public class EtaService {
     private Map<String, VehicleInfo> vehiclesByTrip() {
         long now = System.currentTimeMillis();
         if (now >= mapExpiry) {
-            byTrip = gtfs.getOpVehicles().stream()
+            byTrip = gtfs.getTrackedVehicles().stream()
                     .collect(Collectors.toMap(VehicleInfo::tripId, v -> v, (a, b) -> a));
             mapExpiry = now + 2_000;
         }

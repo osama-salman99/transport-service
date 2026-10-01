@@ -5,57 +5,63 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static work.osmosis.transport.service.JourneyRouteService.Direction;
-import static work.osmosis.transport.service.JourneyRouteService.classify;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static work.osmosis.transport.service.JourneyRouteService.Match;
+import static work.osmosis.transport.service.JourneyRouteService.match;
 
 /**
- * The direction classifier is the whole point of the board: a bus is "towards the station"
- * only if its own stop sequence calls at the boarding stop and then, later, at the station.
- * The load-bearing case is that a FAILED route fetch (empty sequence) is UNKNOWN, not AWAY —
- * so an unclassifiable bus is dropped rather than misfiled onto the AWAY board.
+ * The matcher is the whole point of the board: a vehicle belongs on a trip only if its own
+ * stop sequence calls at the boarding stop and then, later, at one of the targets. The
+ * load-bearing case is that a FAILED route fetch (empty sequence) is unknown, not "doesn't go
+ * there" — so a vehicle we can't place is dropped rather than misfiled.
  */
 class JourneyRouteServiceTest {
 
-    private static final String FROM = "NL:S:1"; // boarding stop
-    private static final String STATION = "NL:S:9"; // the target
+    private static final String FROM = "NL:S:1";   // boarding stop
+    private static final String OOST = "NL:S:9";   // preferred target
+    private static final String MARKT = "NL:S:8";     // second-choice target
+    private static final List<String> TARGETS = List.of(OOST, MARKT);
 
     @Test
-    void emptySequenceIsUnknown_notAway() {
-        // A route fetch that failed yields an empty sequence. It must NOT look like "away".
-        assertEquals(Direction.UNKNOWN, classify(List.of(), FROM, STATION));
+    void emptySequenceIsUnknown() {
+        Match m = match(List.of(), FROM, TARGETS);
+        assertFalse(m.known());
+        assertFalse(m.takesYouThere());
     }
 
     @Test
-    void callsAtStationAfterBoardingIsTowardsStation() {
-        assertEquals(Direction.TO_STATION,
-                classify(List.of("NL:S:0", FROM, "NL:S:5", STATION), FROM, STATION));
+    void targetAfterBoardingTakesYouThere() {
+        Match m = match(List.of("NL:S:0", FROM, "NL:S:5", OOST), FROM, TARGETS);
+        assertTrue(m.takesYouThere());
+        assertEquals(OOST, m.alight());
     }
 
     @Test
-    void stationBeforeBoardingIsAway() {
-        // The bus passed the station already; boarding here takes you away from it.
-        assertEquals(Direction.AWAY,
-                classify(List.of(STATION, "NL:S:5", FROM, "NL:S:12"), FROM, STATION));
+    void targetBeforeBoardingDoesNot() {
+        // Already passed the target: boarding here takes you the other way.
+        Match m = match(List.of(OOST, "NL:S:5", FROM, "NL:S:12"), FROM, TARGETS);
+        assertTrue(m.known());
+        assertFalse(m.takesYouThere());
     }
 
     @Test
-    void routeThatNeverReachesStationIsAway() {
-        // A genuine negative from a successful fetch: the 24 up the Buitenweg never calls the
-        // station after this stop. Definitively away — distinct from UNKNOWN.
-        assertEquals(Direction.AWAY,
-                classify(List.of(FROM, "NL:S:5", "NL:S:6"), FROM, STATION));
+    void boardingStopNotOnRouteDoesNot() {
+        assertFalse(match(List.of("NL:S:5", OOST), FROM, TARGETS).takesYouThere());
     }
 
     @Test
-    void boardingStopNotOnRouteIsAway() {
-        // Fetched fine, but this journey does not call at the boarding stop at all → not towards.
-        assertEquals(Direction.AWAY,
-                classify(List.of("NL:S:5", STATION), FROM, STATION));
+    void preferredTargetWinsEvenWhenReachedSecond() {
+        // A tram 5 from Lindelaan calls at Markt before Dorpsplein Oost; Oost is listed
+        // first, so it is the stop named as where you get off.
+        Match m = match(List.of(FROM, MARKT, OOST), FROM, TARGETS);
+        assertEquals(OOST, m.alight());
     }
 
     @Test
-    void stationIsTheLastStop() {
-        assertEquals(Direction.TO_STATION,
-                classify(List.of(FROM, "NL:S:5", STATION), FROM, STATION));
+    void fallsBackToTheOnlyTargetReached() {
+        // A tram 4 turns off before Dorpsplein Oost: Markt is the stop it reaches.
+        Match m = match(List.of(FROM, MARKT, "NL:S:20"), FROM, TARGETS);
+        assertEquals(MARKT, m.alight());
     }
 }

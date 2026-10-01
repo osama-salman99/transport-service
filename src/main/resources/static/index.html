@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Heuvelstad Transit</title>
+  <title>Dorp Transit</title>
 
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0b1220">
@@ -21,7 +21,8 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      /* Real liveries: Express runs red buses, the other OP lines are blue. */
+      /* Trams are blue and buses red, so a glance tells you which stop to walk to —
+         at Lindelaan the tram stop and the bus station are a few minutes apart. */
       --bus-blue:  #0d59a8;
       --bus-red:   #e02620;
 
@@ -31,6 +32,8 @@
       --to-deep:   #065f46;
       --away:      #b45309;
       --away-deep: #92400e;
+      --extra:      #4f46e5;
+      --extra-deep: #3730a3;
 
       --bg:        #f2f6fb;
       --surface:   #ffffff;
@@ -50,6 +53,8 @@
         --to-deep:   #047857;
         --away:      #f59e0b;
         --away-deep: #b45309;
+        --extra:      #6366f1;
+        --extra-deep: #4338ca;
 
         --bg:        #0b1220;
         --surface:   #151f30;
@@ -175,135 +180,60 @@
       50%     { opacity: 0.4; transform: scale(0.8); }
     }
 
-    /* ── 1. Schematic network ── */
-    #map-wrap { flex: 1; min-height: 0; padding: 0 0.5rem; }
-    #net { width: 100%; height: 100%; display: block; touch-action: manipulation; }
-
-    .rail-blue { stroke: var(--bus-blue); }
-    .rail-red  { stroke: var(--bus-red); }
-    /* An SVG stroke is a tap target by default, which would punch dead stripes across
-       every row where a rail crosses it. The rails are scenery — let taps through. */
-    .rail {
-      fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
-      opacity: 0.9; pointer-events: none;
-    }
-
-    .stn { cursor: pointer; }
-    /* The browser's default focus ring lands on the whole <g> and paints a stray box
-       across the diagram after every tap. Draw our own, and only for keyboard users. */
-    .stn:focus { outline: none; }
-    .stn:focus-visible .dot { stroke: var(--to); stroke-width: 5; }
-    /* The band is both the row's tap target and its selection highlight. It lives in
-       its own layer under the rails so a selected row tints the paper, not the buses,
-       and it stays clickable while invisible — hence a transparent fill, not none. */
-    .band {
-      fill: var(--to); fill-opacity: 0; cursor: pointer;
-      transition: fill-opacity 0.15s;
-    }
-    .band:active { fill-opacity: 0.07; }
-    .band.sel { fill-opacity: 0.12; }
-    .stn .dot {
-      fill: var(--surface);
-      stroke: var(--bus-blue);
-      stroke-width: 3.5;
-      transition: r 0.15s, fill 0.15s, stroke 0.15s;
-    }
-    /* A both-lines stop draws its frame from two arcs, so its plain dot carries no ring. */
-    .stn.both .dot { stroke: none; }
-    .stn .fr { fill: none; stroke-width: 3.5; }
-    .stn .fr.blue { stroke: var(--bus-blue); }
-    .stn .fr.red  { stroke: var(--bus-red); }
-    .stn .lbl {
-      font-size: 15px;
-      font-weight: 600;
-      fill: var(--text-soft);
-      transition: fill 0.15s, font-weight 0.15s;
-    }
-    .stn:active .dot { stroke: var(--text); }
-
-    .stn.sel .dot { fill: var(--to); stroke: var(--to-deep); stroke-width: 4; }
-    .stn.sel.both .dot { stroke: var(--to-deep); }  /* selected: one green ring, no split */
-    .stn.sel .fr { display: none; }
-    .stn.sel .lbl { fill: var(--text); font-weight: 800; }
-
-    .hub .dot { stroke-width: 4.5; }
-    .hub .fr  { stroke-width: 4.5; }
-    .hub .lbl { font-weight: 800; fill: var(--text); }
-
-    .legend-txt { font-size: 12px; font-weight: 700; fill: var(--text-mute); }
-
-    /* ── CTA ── */
-    .cta-wrap {
-      flex: none;
-      padding: 0.6rem 1rem calc(env(safe-area-inset-bottom) + 0.9rem);
-    }
-
-    .cta {
-      width: 100%;
-      min-height: 56px;
-      border: none;
-      border-radius: 16px;
-      background: var(--to);
-      color: #fff;
-      font-family: inherit;
-      font-size: 1rem;
-      font-weight: 800;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      box-shadow: var(--shadow);
-      transition: opacity 0.15s, transform 0.1s;
-    }
-
-    .cta:active { transform: scale(0.985); }
-    .cta:disabled { opacity: 0.35; cursor: default; }
-
-    /* ── 2. Direction split ── */
-    #dir { flex-direction: column; }
-
-    .split {
+    /* ── 1. Trip picker ── */
+    .trips {
       flex: 1;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
       min-height: 0;
-    }
-
-    .half {
-      border: none;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.4rem 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
+    }
+
+    .trip {
+      display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 1rem;
-      padding: 1.2rem 0.9rem calc(env(safe-area-inset-bottom) + 1.2rem);
-      font-family: inherit;
+      gap: 0.8rem;
+      width: 100%;
+      min-height: 104px;
+      padding: 1rem 1.1rem;
+      border: none;
+      border-radius: 18px;
       color: #fff;
+      font-family: inherit;
+      text-align: left;
       cursor: pointer;
-      text-align: center;
-      transition: filter 0.15s;
+      box-shadow: var(--shadow);
+      transition: filter 0.15s, transform 0.1s;
     }
 
-    .half:active { filter: brightness(1.12); }
+    .trip:active { transform: scale(0.985); filter: brightness(1.08); }
 
-    .half.to   { background: linear-gradient(160deg, var(--to) 0%, var(--to-deep) 100%); }
-    .half.away { background: linear-gradient(160deg, var(--away) 0%, var(--away-deep) 100%); }
+    .trip.to    { background: linear-gradient(160deg, var(--to) 0%, var(--to-deep) 100%); }
+    .trip.away  { background: linear-gradient(160deg, var(--away) 0%, var(--away-deep) 100%); }
+    .trip.extra { background: linear-gradient(160deg, var(--extra) 0%, var(--extra-deep) 100%); }
 
-    .half svg { width: 54px; height: 54px; flex: none; }
+    .trip-txt { flex: 1; min-width: 0; }
 
-    /* Both titles are forced to two lines so the halves stay visually level. */
-    .half .big {
-      font-size: 1.22rem;
+    .trip .big {
+      display: block;
+      font-size: 1.3rem;
       font-weight: 800;
-      line-height: 1.25;
+      line-height: 1.2;
       letter-spacing: -0.015em;
-      min-height: 3.05rem;
     }
 
-    .half .small {
+    .trip .small {
+      display: block;
+      margin-top: 0.35rem;
       font-size: 0.8rem;
       font-weight: 600;
-      opacity: 0.85;
-      line-height: 1.4;
+      line-height: 1.45;
+      opacity: 0.9;
     }
+
+    .trip svg { width: 28px; height: 28px; flex: none; opacity: 0.9; }
 
     /* ── 3. Board ── */
     /* List and live map are stacked inside #board-body and crossfade+slide on the toggle
@@ -342,10 +272,11 @@
 
     .dirpill.to   { background: var(--to); }
     .dirpill.away { background: var(--away); }
+    .dirpill.extra { background: var(--extra); }
     .dirpill[hidden] { display: none; }
 
-    /* Static "both directions" caption shown instead of the toggle pill for stops that don't
-       split by direction (Het Kloostererf). Non-interactive; sits in the pill's place. */
+    /* Static caption shown instead of the toggle pill for a trip with no return trip to flip
+       to (Molendijk). Non-interactive; sits in the pill's place. */
     .dirnote {
       display: flex;
       align-items: center;
@@ -362,7 +293,6 @@
       font-weight: 700;
     }
     .dirnote[hidden] { display: none; }
-    .dirnote::before { content: "⇄"; font-size: 1rem; opacity: 0.75; }
     .dirpill .swapicon {
       margin-left: auto;
       font-size: 1rem;
@@ -435,8 +365,8 @@
       text-overflow: ellipsis;
     }
 
-    /* Which platform to stand on. Only Heuvelstad Station reports one, so this chip
-       only shows up on buses leaving from there. */
+    /* Which platform to stand on. Only bus stations (Lindelaan, Molendijk) report one,
+       so this chip only shows up on buses leaving from there. */
     .perron {
       flex: none;
       margin-left: auto; /* park the chips in a tidy right-hand column */
@@ -462,6 +392,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    /* Where to get off, on trips whose target stops are far enough apart that it matters:
+       a tram 4 from Lindelaan turns off at Markt, a 5 goes on to Dorpsplein Oost. */
+    .dep-sub.alight { color: var(--text); font-weight: 700; }
 
     .dep-sub .late { color: var(--bus-red); font-weight: 700; }
     .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
@@ -649,45 +583,14 @@
 
   <div id="viewport">
 
-  <!-- ── 1. Pick stops on the schematic network ───────────────────────────── -->
-  <section class="screen on" id="s-map">
+  <!-- ── 1. Pick a trip ───────────────────────────────────────────────────── -->
+  <section class="screen on" id="s-home">
     <div class="screen-inner">
     <div class="bar">
-      <h1>Kies je haltes<span class="sub" id="pickcount">Tik op een halte</span></h1>
+      <h1>Waar ga je heen?<span class="sub" id="homesub">Tram en bus rond Dorp</span></h1>
       <div class="clock"><span class="pulse" id="pulse1"></span><span id="clock1">--:--</span></div>
     </div>
-    <div id="map-wrap"><svg id="net" role="group" aria-label="Buslijnennetwerk"></svg></div>
-    <div class="cta-wrap">
-      <button class="cta" id="go-dir" disabled>Kies een halte</button>
-    </div>
-    </div>
-  </section>
-
-  <!-- ── 2. Which way are you going? ──────────────────────────────────────── -->
-  <section class="screen" id="s-dir">
-    <div class="screen-inner">
-    <div class="bar">
-      <button class="iconbtn" id="back-map" aria-label="Terug">←</button>
-      <h1>Welke kant op?<span class="sub" id="dir-stops"></span></h1>
-    </div>
-    <!-- Heuvelstad Station sits on the right, so each arrow points the way you travel:
-         left = away from it, right = towards it. -->
-    <div class="split">
-      <button class="half away" id="pick-away">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
-        </svg>
-        <span class="big">Van Heuvelstad<br>Station af</span>
-        <span class="small">Richting Bergveld,<br>Heuvelbroek of Voorbeeldstad</span>
-      </button>
-      <button class="half to" id="pick-to">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
-        </svg>
-        <span class="big">Naar Heuvelstad<br>Station</span>
-        <span class="small">Richting het centrum<br>en het treinstation</span>
-      </button>
-    </div>
+    <div class="trips" id="trips"></div>
     </div>
   </section>
 
@@ -709,10 +612,10 @@
     <div id="ptr"><span class="spinner"></span></div>
     <div id="board-scroll">
       <button class="dirpill to" id="dirpill">
-        <span id="dirpill-txt">Naar Heuvelstad Station</span>
+        <span id="dirpill-txt"></span>
         <span class="swapicon">⇄</span>
       </button>
-      <div class="dirnote" id="dirnote" hidden>Beide richtingen</div>
+      <div class="dirnote" id="dirnote" hidden></div>
       <div class="list" id="list"><div class="empty">Laden…</div></div>
       <p class="status" id="status"></p>
     </div>
@@ -725,102 +628,38 @@
   </div><!-- #viewport -->
 
   <script>
-    // Real liveries, read off the line badges on the stop sign itself: Express runs red
-    // buses (31/32/33), the rest of the OP lines are blue.
-    const EXPRESS = new Set(['31', '32', '33']);
-    const liveryColor = (line) =>
-      EXPRESS.has(String(line)) ? 'var(--bus-red)' : 'var(--bus-blue)';
-    const liveryHex = (line) => {
-      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-      if (EXPRESS.has(String(line))) return dark ? '#ff5449' : '#e02620';
-      return dark ? '#4b93e8' : '#0d59a8';
+    // Trams blue, buses red (see the :root comment). drgl says which each departure is; the
+    // live-vehicle feed carries only a line number, so the map looks the mode up by line —
+    // seeded with the tram lines, and filled in from every board that loads.
+    const MODE_COLOUR = {
+      TRAM: { css: 'var(--bus-blue)', light: '#0d59a8', dark: '#4b93e8' },
+      BUS:  { css: 'var(--bus-red)',  light: '#e02620', dark: '#ff5449' },
+    };
+    const lineModes = { '4': 'TRAM', '5': 'TRAM' };
+    const modeOf = (line) => lineModes[String(line)] || 'BUS';
+    const liveryColor = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).css;
+    const liveryHex = (mode) => {
+      const c = MODE_COLOUR[mode] || MODE_COLOUR.BUS;
+      return matchMedia('(prefers-color-scheme: dark)').matches ? c.dark : c.light;
     };
 
     const POLL_MS       = 15_000;
     const VEHICLES_MS   = 2_000;
     const STALE_AFTER   = 50_000;
-    const GONE_BELOW    = -1; // the server keeps a bus for a minute past its time
+    const GONE_BELOW    = -1; // the server keeps a vehicle for a minute past its time
     const CLOCK_ABOVE_MIN = 60; // at/above an hour out, show the departure clock time — a
                                 // 3-digit "250 min" reads as broken on a quiet/night board
 
-    const TO_STATION = 'TO_STATION';
-    const AWAY = 'AWAY';
-    const BOTH = 'BOTH';
-    // Het Kloostererf: its Express services (31/32) run east, not via Heuvelstad Station, so a
-    // "naar/van Heuvelstad" split is meaningless there. It's picked on its own and its board shows
-    // every bus in both directions — see toggleStop (exclusive) and the BOTH direction.
-    const MENNI = 'NL:S:31802';
-    const isBothStop = (code) => code === MENNI;
-    const selectionIsBoth = () => state.selected.length === 1 && isBothStop(state.selected[0]);
-
-    // A schematic, not a map. Every stop owns one horizontal row, ordered south to
-    // north exactly as the corridor runs, and every label starts at the same x. That
-    // is what makes the whole width of a row a safe tap target: no two stops ever
-    // share a row, so a tap can only ever mean one stop.
-    //
-    // Three rails, drawn in the buses' own liveries (blue OP, red Express):
-    //   spine  21/22, Heuvelstad Station all the way up to Bergveld.
-    //   24     leaves the spine at Merelstraat and runs up the Buitenweg.
-    //   express   the corner the Express buses cut, off the spine and past Het Kloostererf.
-    // The 23 gets no rail of its own: it reaches the hospital by a western bypass with
-    // no stop on it that we care about, so drawing it would be a line to nowhere.
-    // The spine (21/22) runs straight up the middle; the 24 branches to the left and the
-    // Express corner bulges to the right. Each stop's label sits on its dot's own side —
-    // left-branch names read leftward, the rest rightward (Kruidstraat excepted: the bulge
-    // crosses its row, so clearBulge pushes its label past it). Stops where both an OP
-    // (blue) and an Express (red) line stop carry both=true — their dot frame is drawn half
-    // blue / half red and the rail beside them is split the same way. Wrapping the one long
-    // parenthetical name keeps the whole thing narrow and centred — see drawNetwork.
-    const SPINE_X = 214, LEFT_X = 174, RIGHT_X = 246, LABEL_GAP = 16;
-    const NODES = {
-      'NL:S:52681': { x: SPINE_X, y: 34,  hub: true, both: true }, // Bergveld Station
-      'NL:S:48031': { x: SPINE_X, y: 76  },                        // Hof van Heuvel
-      'NL:S:44546': { x: SPINE_X, y: 118, both: true },            // Heuvels Medisch Centrum
-      'NL:S:88419': { x: LEFT_X,  y: 160 },                        // Buitenweg (Schildersweg)
-      'NL:S:15171': { x: SPINE_X, y: 202, both: true },            // Smidstraat
-      'NL:S:25246': { x: SPINE_X, y: 244, both: true },            // Weideweg
-      'NL:S:44274': { x: LEFT_X,  y: 286 },                        // Tuinstraat
-      'NL:S:87427': { x: LEFT_X,  y: 328 },                        // Wagenmakersstraat
-      'NL:S:31802': { x: RIGHT_X, y: 370, both: true, labelDy: -15 }, // Het Kloostererf (label lifted to clear the east fade)
-      'NL:S:39871': { x: SPINE_X, y: 412, clearBulge: true },      // Kruidstraat (dodges the bulge)
-      'NL:S:32315': { x: SPINE_X, y: 454, both: true },            // Lange Gracht
-      'NL:S:92132': { x: SPINE_X, y: 496 },                        // Merelstraat
-      'NL:S:11257': { x: SPINE_X, y: 538, hub: true, both: true }, // Heuvelstad Station
-    };
-    // Elbows are 45° so the diagram reads as a transit map. Blue is the base network drawn
-    // at full width; red is Express, laid over the right half of each stretch it shares — so
-    // shared track reads blue|red and the dots on it get a half-and-half frame to match.
-    const RW = 7; // rail stroke width, mirrored from the .rail CSS
-    const RAILS = [
-      { mode: 'blue', points: '214,538 214,34' },                  // the 21/22 spine
-      { mode: 'blue', points: '214,496 174,456 174,160' },         // 24 branch, up the Buitenweg
-      { mode: 'blue', points: '214,454 246,422 246,276 214,244' }, // corner via Het Kloostererf (23/25)
-      { mode: 'red',  points: '214,538 214,454' },                 // station -> Lange Gracht (32)
-      { mode: 'red',  points: '214,454 246,422 246,276 214,244' }, // the bulge: both reds up to Het Kloostererf, then east off-map (see LEAVES)
-      { mode: 'red',  points: '214,244 214,34' },                  // Weideweg -> Bergveld (31)
-    ];
-
-    // Rail ends where the corridor keeps going off-map: draw a short stub past the stop that
-    // fades out, so the line reads as "continues beyond" rather than dead-ending. Heuvelstad
-    // Station is the hub, not a leaf, so it gets none. `dx,dy` is the unit direction the stub
-    // heads; `split` draws a divider down a single-colour stub to show it carries two lines.
-    const LEAF_LEN = 30;
-    const LEAVES = [
-      { x: SPINE_X, y: 34,  dx: 0, dy: -1, lines: ['blue', 'red'] },        // Bergveld -> north
-      { x: LEFT_X,  y: 160, dx: 0, dy: -1, lines: ['blue'] },               // Buitenweg -> Heuveldijk (24)
-      { x: RIGHT_X, y: 370, dx: 1, dy: 0,  lines: ['red'], split: true },   // Het Kloostererf -> east (31 + 32)
-    ];
-
     const state = {
       stops: [],
-      selected: [],
-      direction: TO_STATION,
+      trips: [],
+      trip: null,       // the trip whose board is showing; null on the home screen
       deps: [],
       boardStale: false,
       liveTrips: new Set(),
       fetchedWall: 0,
       loaded: false,
-      screen: 'map',
+      screen: 'home',
       mapOpen: false,
       focusTrip: null,
     };
@@ -831,6 +670,11 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const hhmm = (d) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const nameOf = (code) => state.stops.find((s) => s.code === code)?.name ?? '';
+    const names = (codes) => codes.map(nameOf).filter(Boolean);
+    const tripById = (id) => state.trips.find((t) => t.id === id);
+    // Each trip keeps one colour on its card and its board pill: the first two are each
+    // other's return trip, so they reuse the old towards/away pair.
+    const tripTone = (t) => ['to', 'away'][state.trips.indexOf(t)] || 'extra';
 
     function tickClock() {
       const t = hhmm(new Date());
@@ -843,12 +687,10 @@
     // countdown off-by-one the epoch-floored countdown was built to avoid.
     setInterval(tickClock, 1_000);
 
-    // Selections are deliberately not persisted: every visit starts on the network
-    // with nothing chosen, so the app never opens showing yesterday's trip.
+    // The chosen trip is deliberately not persisted: every visit starts on the trip list,
+    // so the app never opens showing yesterday's direction.
 
     // ── Screens ──────────────────────────────────────────────────────────────
-    // Bump on every deploy: shown in the ?debug badge to confirm the phone is on the latest
-    // build and not a stale in-memory tab (a recurring gotcha on iOS).
     const DEBUG = location.search.includes('debug');
 
     function show(screen) {
@@ -856,7 +698,7 @@
       // (see the .screen rules). Same-screen calls (e.g. flipping direction on the board)
       // are a no-op.
       state.screen = screen;
-      for (const [id, key] of [['s-map','map'], ['s-dir','dir'], ['s-board','board']]) {
+      for (const [id, key] of [['s-home','home'], ['s-board','board']]) {
         $(id).classList.toggle('on', key === screen);
       }
       if (screen !== 'board') setVehiclePolling(false);
@@ -866,15 +708,10 @@
     // the server-injected version and goes red when this tab is stale — so the old manual ?debug
     // "BUILD v40" badge (hand-bumped, 7 releases behind) was redundant and misleading; removed.
 
-    // Returning to the map always starts a clean pick — no stop stays checked, whenever
-    // the map is opened, from either back button or first load. Both back buttons land
-    // here, so the board's back goes straight home rather than to the direction screen.
-    function goHome() {
-      state.selected = [];
-      state.direction = TO_STATION;
-      // Reset the live-map view too, or the next time the board opens it re-opens straight into
-      // the *previous* trip's map (stale bus markers, wrong stops) with vehicle polling off,
-      // hiding the new departures. goHome only cleared the stop selection before.
+    // Close the live map and throw the Leaflet map away. initMap() is guarded by `if (map)
+    // return`, and it bakes the stop highlights and the fitBounds viewport from the trip at
+    // first open — so a map kept across a trip change would reopen framed on the OLD stops.
+    function resetMap() {
       if (state.mapOpen) {
         state.mapOpen = false;
         $('board-body').classList.remove('show-map');
@@ -884,285 +721,73 @@
         $('toggle-map').querySelector('svg').innerHTML =
           '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
         setVehiclePolling(false);
-        clearRoute();
       }
-      // Destroy the Leaflet map itself, not just its view. initMap() is guarded by
-      // `if (map) return`, and it bakes the stop highlights (green `chosen` markers +
-      // permanent labels) and the fitBounds viewport from the selection at first-open.
-      // goHome resets the selection, so a persisted map would reopen the *next* trip
-      // still framed on the OLD stops with the wrong ones highlighted (bus markers
-      // self-heal, the stops+zoom don't). Tear it down so the next open rebuilds fresh.
-      // Runs regardless of mapOpen: the map object can exist while the list is showing.
+      clearRoute();
       if (map) { map.remove(); map = null; }
       routeLine = null;
       for (const k in busMarkers) delete busMarkers[k];
       for (const k in prevPos) delete prevPos[k];
-      drawNetwork();  // rebuilds the network with nothing selected
-      show('map');
     }
 
-    // ── 1. Schematic network ─────────────────────────────────────────────────
-    const _pts = (s) => s.trim().split(/\s+/).map((p) => p.split(',').map(Number));
-    // Shift a polyline sideways by d along each vertex's averaged normal, so the red
-    // Express can be laid over just the right half of a rail the blue base already fills.
-    function offsetPoly(pts, d) {
-      const nrm = (a, b) => { const dx = b[0]-a[0], dy = b[1]-a[1], L = Math.hypot(dx, dy) || 1; return [-dy/L, dx/L]; };
-      return pts.map((p, i) => {
-        let nx = 0, ny = 0;
-        if (i > 0)             { const q = nrm(pts[i-1], p); nx += q[0]; ny += q[1]; }
-        if (i < pts.length-1)  { const q = nrm(p, pts[i+1]); nx += q[0]; ny += q[1]; }
-        const L = Math.hypot(nx, ny) || 1;
-        return `${(p[0]+nx/L*d).toFixed(2)},${(p[1]+ny/L*d).toFixed(2)}`;
-      }).join(' ');
-    }
-    // A stop label; a trailing "(...)" wraps onto its own second line so one long name
-    // doesn't force the whole diagram wide.
-    function labelSvg(name, x, anchor, cy) {
-      const m = name.match(/^(.*?)\s*(\(.*\))$/);
-      if (!m) return `<text class="lbl" x="${x}" y="${cy + 5}" text-anchor="${anchor}">${esc(name)}</text>`;
-      return `<text class="lbl" x="${x}" y="${cy}" text-anchor="${anchor}">`
-        + `<tspan x="${x}" dy="-2">${esc(m[1])}</tspan>`
-        + `<tspan x="${x}" dy="17">${esc(m[2])}</tspan></text>`;
+    function goHome() {
+      state.trip = null;
+      resetMap();
+      show('home');
     }
 
-    // Is (px,py) on segment A-B? (segments are axis-aligned or 45°, endpoints exact.)
-    function segHasPoint(px, py, A, B) {
-      const cross = (B[0] - A[0]) * (py - A[1]) - (B[1] - A[1]) * (px - A[0]);
-      if (Math.abs(cross) > 0.5) return false;
-      return px >= Math.min(A[0], B[0]) - 0.5 && px <= Math.max(A[0], B[0]) + 0.5
-          && py >= Math.min(A[1], B[1]) - 0.5 && py <= Math.max(A[1], B[1]) + 0.5;
+    // ── 1. Trips ─────────────────────────────────────────────────────────────
+    function drawTrips() {
+      $('trips').innerHTML = state.trips.map((t) => `
+        <button type="button" class="trip ${tripTone(t)}" data-trip-id="${esc(t.id)}">
+          <span class="trip-txt">
+            <span class="big">${esc(t.name)}</span>
+            <span class="small">vanaf ${esc(names(t.from).join(' · '))}<br>naar ${esc(names(t.to).join(' · '))}</span>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+          </svg>
+        </button>`).join('');
+      $('trips').querySelectorAll('[data-trip-id]').forEach((el) =>
+        el.addEventListener('click', () => openTrip(el.dataset.tripId)));
     }
 
-    // Directions (deg, 0=east, 90=down, -90/270=up) the RED line leaves a node.
-    function redDirsAt(nx, ny) {
-      const out = [];
-      const push = (dx, dy) => {
-        const a = ((Math.atan2(dy, dx) * 180 / Math.PI) % 360 + 360) % 360;
-        if (!out.some((x) => Math.abs(x - a) < 1 || Math.abs(x - a) > 359)) out.push(a);
-      };
-      for (const rail of RAILS) {
-        if (rail.mode !== 'red') continue;
-        const pts = _pts(rail.points);
-        for (let i = 0; i < pts.length - 1; i++) {
-          const A = pts[i], B = pts[i + 1];
-          if (!segHasPoint(nx, ny, A, B)) continue;
-          if (!(A[0] === nx && A[1] === ny)) push(A[0] - nx, A[1] - ny);
-          if (!(B[0] === nx && B[1] === ny)) push(B[0] - nx, B[1] - ny);
-        }
-      }
-      return out;
-    }
-
-    // Split a both-lines ring into a red arc that runs from the incoming red line round to the
-    // outgoing red line (the arc that faces east, where Express is laid), and a blue arc for the
-    // rest — so each colour flows straight out of its own track instead of a fixed half-circle.
-    function nodeArcs(nx, ny, r) {
-      const norm = (m) => ((m % 360) + 360) % 360;
-      const eDist = (m) => { const d = norm(m); return Math.min(d, 360 - d); };
-      let ds = redDirsAt(nx, ny);
-      // One touch (a terminus/leaf like Bergveld or Heuvelstad) or none: red takes the east half,
-      // which lines up with the red rail (and its fade) running along the east side.
-      if (ds.length !== 2) ds = [270, 90];
-      let rs, re, rSpan;
-      const [a, b] = ds;
-      const spanAB = norm(b - a);
-      if (eDist(norm(a + spanAB / 2)) <= eDist(norm(b + (360 - spanAB) / 2))) {
-        rs = a; re = b; rSpan = spanAB;              // arc a->b faces east -> red
-      } else {
-        rs = b; re = a; rSpan = 360 - spanAB;
-      }
-      const P = (deg) => { const t = deg * Math.PI / 180;
-        return [(nx + r * Math.cos(t)).toFixed(2), (ny + r * Math.sin(t)).toFixed(2)]; };
-      const s = P(rs), e = P(re);
-      const rl = rSpan > 180 ? 1 : 0, bl = 360 - rSpan > 180 ? 1 : 0;
-      return {
-        red:  `M${s[0]},${s[1]} A${r},${r} 0 ${rl} 1 ${e[0]},${e[1]}`,
-        blue: `M${e[0]},${e[1]} A${r},${r} 0 ${bl} 1 ${s[0]},${s[1]}`,
-      };
-    }
-
-    function drawNetwork() {
-      const svg = $('net');
-      svg.setAttribute('viewBox', '0 0 422 580');
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
-      const drawn = state.stops.filter((s) => NODES[s.code]);
-      const isSel = (s) => state.selected.includes(s.code);
-
-      // Fading continuation stubs past the leaf stops: a gradient that holds the livery solid
-      // to just past the ring, then fades to nothing, so the line reads as "keeps going".
-      const fade = (id, c, x, y, x2, y2) =>
-        `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x}" y1="${y}" x2="${x2}" y2="${y2}">
-           <stop offset="0" stop-color="${c}" stop-opacity="1"/>
-           <stop offset="0.5" stop-color="${c}" stop-opacity="1"/>
-           <stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
-      const fadeDefs = LEAVES.map((lf, i) => {
-        const x2 = lf.x + lf.dx * LEAF_LEN, y2 = lf.y + lf.dy * LEAF_LEN;
-        let d = lf.lines.map((col) =>
-          fade(`leaf${i}${col}`, col === 'red' ? 'var(--bus-red)' : 'var(--bus-blue)', lf.x, lf.y, x2, y2)).join('');
-        if (lf.split) d += fade(`leaf${i}div`, 'var(--bg)', lf.x, lf.y, x2, y2);
-        return d;
-      }).join('');
-      const leafStubs = LEAVES.map((lf, i) => {
-        const x2 = lf.x + lf.dx * LEAF_LEN, y2 = lf.y + lf.dy * LEAF_LEN;
-        const shared = lf.lines.length > 1;
-        // right-hand normal of travel, for offsetting red alongside blue on a shared stub
-        const rnx = -lf.dy, rny = lf.dx;
-        let s = lf.lines.map((col) => {
-          const o = shared && col === 'red' ? RW / 4 : 0;
-          const w = shared && col === 'red' ? RW / 2 : RW;
-          return `<line class="rail" x1="${lf.x + rnx * o}" y1="${lf.y + rny * o}" x2="${x2 + rnx * o}" y2="${y2 + rny * o}"
-                    stroke="url(#leaf${i}${col})" style="stroke-width:${w}px"/>`;
-        }).join('');
-        // A single-colour stub carrying two lines gets a thin background-coloured divider.
-        if (lf.split) s += `<line class="rail" x1="${lf.x}" y1="${lf.y}" x2="${x2}" y2="${y2}"
-                    stroke="url(#leaf${i}div)" style="stroke-width:1.6px"/>`;
-        return s;
-      }).join('');
-
-      // Three layers, bottom to top: the tap/selection bands, then the rails, then the
-      // stops. The row — not the dot — is the tap target, because the dot is far too
-      // small on a phone and a full-width band can't be ambiguous when a row holds
-      // exactly one stop. The band is aria-hidden; the group below is the real control.
-      let html = `<defs>${fadeDefs}</defs><g class="bands">` + drawn.map((s) => `
-          <rect class="band ${isSel(s) ? 'sel' : ''}" data-code="${esc(s.code)}" aria-hidden="true"
-                x="6" y="${NODES[s.code].y - 20}" width="410" height="40" rx="10"/>`).join('') + `</g>`;
-
-      // Blue base at full width; red overlaid on the right half of the shared stretches.
-      // NB: an inline style, not a stroke-width attribute — the .rail stylesheet rule
-      // outranks a presentation attribute and would otherwise force red to full width.
-      html += RAILS.map((r) => r.mode === 'red'
-        ? `<polyline class="rail rail-red" points="${offsetPoly(_pts(r.points), RW/4)}" style="stroke-width:${RW/2}px"/>`
-        : `<polyline class="rail rail-blue" points="${r.points}"/>`
-      ).join('') + `
-        <g class="legend">
-          <line x1="40" y1="568" x2="64" y2="568" class="rail rail-blue" stroke-width="6"/>
-          <text x="72" y="573" class="legend-txt">21 · 23 · 24 · 22</text>
-          <line x1="250" y1="568" x2="274" y2="568" class="rail rail-red" stroke-width="6"/>
-          <text x="282" y="573" class="legend-txt">Express 31 · 32</text>
-        </g>` + leafStubs;
-
-      for (const s of drawn) {
-        const n = NODES[s.code];
-        const r = n.hub ? 11 : 9;
-        // Label on the dot's own side; Kruidstraat alone dodges past the red bulge.
-        const left = n.x < SPINE_X;
-        const lx = left ? n.x - LABEL_GAP
-                 : n.clearBulge ? RIGHT_X + LABEL_GAP
-                 : n.x + LABEL_GAP;
-        // A both-lines stop gets a split frame: blue on the left half, red on the right,
-        // drawn as two semicircle arcs over a plain white dot.
-        const arcs = n.both ? nodeArcs(n.x, n.y, r) : null;
-        const dot = `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/>`
-          + (arcs
-              ? `<path class="fr blue" d="${arcs.blue}"/><path class="fr red" d="${arcs.red}"/>`
-              : '');
-        html += `
-          <g class="stn ${isSel(s) ? 'sel' : ''} ${n.hub ? 'hub' : ''} ${n.both ? 'both' : ''}"
-             data-code="${esc(s.code)}" role="button" tabindex="0"
-             aria-pressed="${isSel(s)}" aria-label="${esc(s.name)}">
-            ${dot}
-            ${labelSvg(s.name, lx, left ? 'end' : 'start', n.y + (n.labelDy || 0))}
-          </g>`;
-      }
-      svg.innerHTML = html;
-
-      // Both the band and the stop itself carry the code, so either can be tapped.
-      svg.querySelectorAll('[data-code]').forEach((el) => {
-        const toggle = () => toggleStop(el.dataset.code);
-        el.addEventListener('click', toggle);
-        el.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-        });
-      });
-      refreshPick();
-    }
-
-    function toggleStop(code) {
-      const already = state.selected.includes(code);
-      if (already) {
-        // Deselect: just drop it.
-        state.selected = state.selected.filter((c) => c !== code);
-      } else if (isBothStop(code)) {
-        // Het Kloostererf is picked on its own — selecting it clears everything else.
-        state.selected = [code];
-      } else {
-        // Any normal stop clears Het Kloostererf if it was the one selected, then adds itself,
-        // so the exclusive stop can never sit alongside another.
-        state.selected = state.selected.filter((c) => !isBothStop(c)).concat(code);
-      }
-      // Exclusivity can flip the state of nodes other than the one tapped, so re-sync them all.
-      syncSelection();
-      refreshPick();
-    }
-
-    // Reflect state.selected onto every node's band + dot (`.sel`) and aria-pressed.
-    function syncSelection() {
-      $('net').querySelectorAll('[data-code]').forEach((el) => {
-        const on = state.selected.includes(el.dataset.code);
-        el.classList.toggle('sel', on);
-        if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(on));
-      });
-    }
-
-    function refreshPick() {
-      const n = state.selected.length;
-      $('go-dir').disabled = n === 0;
-      $('go-dir').textContent = n === 0
-        ? 'Kies een halte'
-        : selectionIsBoth()
-          ? 'Toon vertrektijden'          // goes straight to the board, no direction step
-          : `Verder met ${n} halte${n === 1 ? '' : 's'}`;
-      $('pickcount').textContent = n === 0
-        ? 'Tik op een halte'
-        : state.selected.map(nameOf).join(' · ');
-    }
-
-    $('go-dir').addEventListener('click', () => {
-      // Het Kloostererf skips the naar/van Heuvelstad screen — its board shows both directions.
-      if (selectionIsBoth()) { chooseDirection(BOTH); return; }
-      $('dir-stops').textContent = state.selected.map(nameOf).join(' · ');
-      show('dir');
-    });
-
-    // ── 2. Direction ─────────────────────────────────────────────────────────
-    $('back-map').addEventListener('click', goHome);
-
-    function chooseDirection(dir, animate) {
-      state.direction = dir;
+    function openTrip(id, animate) {
+      const trip = tripById(id);
+      if (!trip) return;
+      // A different trip has different stops: the map must be rebuilt for it.
+      if (state.trip && state.trip.id !== id) resetMap();
+      state.trip = trip;
       state.loaded = false;
       state.deps = [];
-      // When toggling in place we keep the old board (dimmed by .reloading) and let the new
-      // one fade in over it; only a fresh entry from the direction screen shows "Laden…".
+      // When flipping in place we keep the old board (dimmed by .reloading) and let the new
+      // one fade in over it; only a fresh entry from the trip list shows "Laden…".
       if (!animate) $('list').innerHTML = '<div class="empty">Laden…</div>';
-      paintDirection();
+      paintTrip();
       show('board');
       load();
       setVehiclePolling(true);   // keep live/tappable state fresh for the whole board
     }
 
-    $('pick-to').addEventListener('click', () => chooseDirection(TO_STATION));
-    $('pick-away').addEventListener('click', () => chooseDirection(AWAY));
-
-    function paintDirection() {
-      const both = state.direction === BOTH;
+    function paintTrip() {
+      const t = state.trip;
       const pill = $('dirpill');
-      // BOTH has nothing to toggle: hide the pill, show the static "Beide richtingen" note.
-      pill.hidden = both;
-      $('dirnote').hidden = !both;
-      if (!both) {
-        const to = state.direction === TO_STATION;
-        pill.classList.toggle('to', to);
-        pill.classList.toggle('away', !to);
-        $('dirpill-txt').textContent = to ? 'Naar Heuvelstad Station' : 'Van Heuvelstad Station af';
+      // A trip with a return trip gets the swap pill; one without (Molendijk) a static caption.
+      pill.hidden = !t.pair;
+      $('dirnote').hidden = !!t.pair;
+      if (t.pair) {
+        pill.classList.remove('to', 'away', 'extra');
+        pill.classList.add(tripTone(t));
+        $('dirpill-txt').textContent = t.name;
+      } else {
+        $('dirnote').textContent = `${names(t.from).join(' · ')} → ${names(t.to).join(' · ')}`;
       }
-      $('board-stops').textContent = state.selected.map(nameOf).join(' · ');
+      $('board-stops').textContent = names(t.from).join(' · ');
     }
 
     let swapSpin = 0;
     $('dirpill').addEventListener('click', () => {
       const pill = $('dirpill');
-      if (state.direction === BOTH) return;              // no toggle for both-direction stops
+      if (!state.trip?.pair) return;
       if (pill.classList.contains('swapping')) return;   // ignore taps mid-swap
       swapSpin += 180;
       pill.querySelector('.swapicon').style.transform = `rotate(${swapSpin}deg)`;
@@ -1171,7 +796,7 @@
       // Flip once the label has faded, so its text change is unseen; render() clears .reloading
       // when the new board arrives (fallback clears it if the fetch stalls).
       setTimeout(() => {
-        chooseDirection(state.direction === TO_STATION ? AWAY : TO_STATION, true);
+        openTrip(state.trip.pair, true);
         pill.classList.remove('swapping');
       }, 190);
       setTimeout(() => $('list').classList.remove('reloading'), 1600);
@@ -1219,14 +844,14 @@
       const m = minsLeft(d);
       const live = state.liveTrips.has(d.journeyId);
       const late = d.delayMinutes > 0;
-      const colour = liveryColor(d.lineNumber);
+      const colour = liveryColor(d.mode);
 
       const when = late
         ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)} +${d.delayMinutes}</span>`
         : esc(d.scheduledTime);
 
-      // The stop you board at leads; the bus's own headsign is secondary — it only
-      // helps you identify the bus at the kerb, and it does not describe your trip.
+      // The stop you board at leads; the vehicle's own headsign is secondary — it only
+      // helps you identify it at the stop, and it does not describe your trip.
       // Only a row with a live vehicle is tappable (opens the map). A non-live row is
       // informational, so render it as a <div>, not a <button>: a button that does
       // nothing is still focusable and announced as an actionable control to keyboard /
@@ -1248,6 +873,8 @@
               ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
             <span class="dep-sub">${when} · ${esc(d.destination)}</span>
+            ${state.trip?.showAlight && d.alightName
+              ? `<span class="dep-sub alight">Uitstappen: ${esc(d.alightName)}</span>` : ''}
             ${etaHtml}
           </span>
           <span class="cnt ${urgency(m)}" data-epoch="${d.expectedEpochMs}" data-when="${esc(d.expectedTime)}">${countHtml(m, d.expectedTime)}</span>
@@ -1267,13 +894,9 @@
             `De actuele vertrektijden zijn tijdelijk niet beschikbaar</div>`;
           return;
         }
-        const where = state.selected.map(nameOf).join(', ');
-        // BOTH has no naar/van phrase — just "no buses from <stop>".
-        const dir = state.direction === BOTH ? ''
-          : state.direction === TO_STATION ? 'naar Heuvelstad Station' : 'van Heuvelstad Station af';
-        const head = dir ? `Geen bussen ${esc(dir)}<br>vanaf ${esc(where)}`
-                         : `Geen bussen<br>vanaf ${esc(where)}`;
-        list.innerHTML = `<div class="empty">${head}</div>`;
+        const t = state.trip;
+        list.innerHTML = `<div class="empty">Nu niets dat rijdt van<br>${esc(names(t.from).join(', '))}`
+          + `<br>naar ${esc(names(t.to).join(', '))}</div>`;
         return;
       }
       list.innerHTML = state.deps.map(depHtml).join('');
@@ -1313,32 +936,32 @@
     }
 
     // Only the newest request may write to the board: bailing out while another is in
-    // flight would silently drop a direction the user just picked and leave the old
+    // flight would silently drop a trip the user just picked and leave the old
     // one on screen.
     let seq = 0;
 
     async function load() {
       // Only the board screen shows departures. The 15s interval runs the whole time the app
       // is open, so without this it would keep hitting /api/board (and drgl behind it) while
-      // the user is still on the map or direction screen, where nothing renders the result.
-      if (document.hidden || state.screen !== 'board' || !state.selected.length) return;
+      // the user is still on the trip list, where nothing renders the result.
+      if (document.hidden || state.screen !== 'board' || !state.trip) return;
       const mine = ++seq;
-      const stops = state.selected.join(',');
-      const dir = state.direction;
+      const trip = state.trip.id;
       if (!state.loaded) setStatus('Vertrektijden ophalen…', true, false);
 
       try {
         const [bRes, vRes] = await Promise.all([
-          fetch(`/api/board?stops=${encodeURIComponent(stops)}&direction=${dir}`, { cache: 'no-store' }),
+          fetch(`/api/board?trip=${encodeURIComponent(trip)}`, { cache: 'no-store' }),
           fetch('/api/vehicles', { cache: 'no-store' }).catch(() => null),
         ]);
         if (!bRes.ok) throw new Error('HTTP ' + bRes.status);
         const data = await bRes.json();
         const vehicles = vRes && vRes.ok ? await vRes.json() : [];
 
-        if (mine !== seq || dir !== state.direction) return;
+        if (mine !== seq || trip !== state.trip?.id) return;
 
         state.deps = data.departures || [];
+        for (const d of state.deps) lineModes[d.lineNumber] = d.mode;
         state.boardStale = !!data.stale;
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
         state.fetchedWall = Date.now();
@@ -1405,7 +1028,7 @@
       }
       const ahead = routePoints.slice(best);
       if (ahead.length < 2) { if (routeLine) { map.removeLayer(routeLine); routeLine = null; } return; }
-      const colour = liveryHex(lineNumber);
+      const colour = liveryHex(modeOf(lineNumber));
       if (routeLine) routeLine.setLatLngs(ahead).setStyle({ color: colour });
       else routeLine = L.polyline(ahead, {
         color: colour, weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round',
@@ -1497,22 +1120,25 @@
         maxZoom: 19,
       }).addTo(map);
 
+      // Boarding stops green, the stops you get off at dark; both labelled. The view frames
+      // the whole trip, so the vehicles that matter are on screen from the first poll.
+      const from = new Set(state.trip.from), to = new Set(state.trip.to);
       for (const s of state.stops) {
-        const chosen = state.selected.includes(s.code);
+        const role = from.has(s.code) ? 'from' : to.has(s.code) ? 'to' : null;
         L.circleMarker([s.lat, s.lon], {
-          radius: chosen ? 8 : 4,
-          fillColor: '#fff',
-          color: chosen ? '#047857' : '#94a3b8',
-          weight: chosen ? 3 : 2,
+          radius: role ? 7 : 4,
+          fillColor: role === 'from' ? '#fff' : role === 'to' ? '#0b1d2e' : '#fff',
+          color: role === 'from' ? '#047857' : role === 'to' ? '#fff' : '#94a3b8',
+          weight: role ? 3 : 2,
           fillOpacity: 1,
         }).bindTooltip(s.name, {
-          permanent: chosen, direction: 'bottom', offset: [0, 6], className: 'stoplbl',
+          permanent: !!role, direction: 'bottom', offset: [0, 6], className: 'stoplbl',
         }).addTo(map);
       }
 
-      const chosen = state.stops.filter((s) => state.selected.includes(s.code));
-      map.fitBounds(L.latLngBounds(chosen.map((s) => [s.lat, s.lon])), {
-        padding: [60, 60], maxZoom: 14,
+      const framed = state.stops.filter((s) => from.has(s.code) || to.has(s.code));
+      map.fitBounds(L.latLngBounds(framed.map((s) => [s.lat, s.lon])), {
+        padding: [50, 50], maxZoom: 15,
       });
     }
 
@@ -1535,7 +1161,7 @@
     // or being frozen with — the 15s board poll), and additionally moves the bus markers and
     // honours a pending focus when the map is open.
     async function refreshVehicles() {
-      if (state.screen !== 'board' || document.hidden || !state.selected.length) return;
+      if (state.screen !== 'board' || document.hidden || !state.trip) return;
       let vehicles;
       try {
         const res = await fetch('/api/vehicles', { cache: 'no-store' });
@@ -1559,8 +1185,8 @@
       }
 
       for (const v of vehicles) {
-        // Same colour as the badge on the board, and as the real bus.
-        const colour = liveryHex(v.lineNumber);
+        // Same colour as the badge on the board.
+        const colour = liveryHex(modeOf(v.lineNumber));
         const dim = !mine.has(v.tripId);
         const prev = prevPos[v.tripId];
         let brg = (v.bearing != null) ? v.bearing : null;  // 0° (due north) is valid, not "missing"
@@ -1576,7 +1202,7 @@
         const dep = state.deps.find((d) => d.journeyId === v.tripId);
         const popup = `<b style="color:${colour}">Lijn ${esc(v.lineNumber)}</b>` +
           (dep ? `<br>${esc(dep.destination)}<br><span style="opacity:.7">${esc(dep.expectedTime)} vanaf ${esc(dep.stopName)}</span>`
-               : '<br><span style="opacity:.7">rijdt niet vanaf je halte</span>');
+               : '<br><span style="opacity:.7">niet voor deze rit</span>');
 
         if (busMarkers[v.tripId]) {
           busMarkers[v.tripId]
@@ -1723,18 +1349,23 @@
       let booted = false;
       async function boot() {
         if (booted) return;
-        let stops;
+        let stops, trips;
         try {
-          stops = await (await fetch('/api/stops', { cache: 'no-store' })).json();
+          [stops, trips] = await Promise.all(['/api/stops', '/api/trips'].map(async (u) => {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          }));
         } catch (_) {
-          $('pickcount').textContent = 'Kon haltes niet laden — opnieuw proberen…';
+          $('homesub').textContent = 'Kon ritten niet laden — opnieuw proberen…';
           return; // stay un-booted; a retry (backoff / online / visibility) will try again
         }
         booted = true;
         state.stops = stops;
-        drawNetwork();
-        paintDirection();
-        show('map'); // always start on the network with nothing selected
+        state.trips = trips;
+        $('homesub').textContent = 'Tram en bus rond Dorp';
+        drawTrips();
+        show('home'); // always start on the trip list
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
       }

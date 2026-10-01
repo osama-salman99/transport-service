@@ -2,6 +2,7 @@ package work.osmosis.transport.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import work.osmosis.transport.model.Stop;
+import work.osmosis.transport.model.Trip;
 
 import java.util.List;
 
@@ -10,12 +11,12 @@ public class TransportProperties {
 
     private Drgl drgl = new Drgl();
     private List<Stop> stops = List.of();
-    private List<Integer> trackedLines = List.of();
-    private List<Integer> expressLines = List.of();
+    private List<Trip> trips = List.of();
+    /** Operator prefix of the GTFS-RT trip ids to keep, e.g. "OP". */
+    private String trackedOperator = "OP";
+    private List<String> trackedLines = List.of();
     private long panelCacheMs = 12_000;
     private int maxResults = 12;
-    /** The stop that "towards Heuvelstad Station" is measured against. */
-    private String stationCode;
 
     public static class Drgl {
         private String baseUrl;
@@ -28,16 +29,8 @@ public class TransportProperties {
         return stops.stream().filter(s -> s.code().equals(code)).findFirst().orElse(null);
     }
 
-    /**
-     * Which livery a line's buses actually wear. Express runs red buses and red line
-     * badges; the rest of the OP lines are blue — as printed on the stop sign itself.
-     */
-    public String liveryOf(String lineNumber) {
-        try {
-            return expressLines.contains(Integer.parseInt(lineNumber)) ? "EXPRESS" : "OP";
-        } catch (NumberFormatException e) {
-            return "OP";
-        }
+    public Trip tripById(String id) {
+        return trips.stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
     }
 
     public Drgl getDrgl() { return drgl; }
@@ -46,18 +39,18 @@ public class TransportProperties {
     public List<Stop> getStops() { return stops; }
     public void setStops(List<Stop> stops) { this.stops = stops; }
 
-    public List<Integer> getTrackedLines() { return trackedLines; }
-    public void setTrackedLines(List<Integer> trackedLines) { this.trackedLines = trackedLines; }
+    public List<Trip> getTrips() { return trips; }
+    public void setTrips(List<Trip> trips) { this.trips = trips; }
 
-    public List<Integer> getExpressLines() { return expressLines; }
-    public void setExpressLines(List<Integer> expressLines) { this.expressLines = expressLines; }
+    public String getTrackedOperator() { return trackedOperator; }
+    public void setTrackedOperator(String trackedOperator) { this.trackedOperator = trackedOperator; }
+
+    public List<String> getTrackedLines() { return trackedLines; }
+    public void setTrackedLines(List<String> trackedLines) { this.trackedLines = trackedLines; }
 
     public long getPanelCacheMs() { return panelCacheMs; }
     public void setPanelCacheMs(long panelCacheMs) { this.panelCacheMs = panelCacheMs; }
 
     public int getMaxResults() { return maxResults; }
     public void setMaxResults(int maxResults) { this.maxResults = maxResults; }
-
-    public String getStationCode() { return stationCode; }
-    public void setStationCode(String stationCode) { this.stationCode = stationCode; }
 }

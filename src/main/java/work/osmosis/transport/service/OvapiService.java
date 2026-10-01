@@ -11,6 +11,7 @@ import work.osmosis.transport.config.TransportProperties;
 import work.osmosis.transport.model.BoardResponse;
 import work.osmosis.transport.model.Departure;
 import work.osmosis.transport.model.Stop;
+import work.osmosis.transport.model.Trip;
 
 import java.time.Duration;
 import java.time.LocalTime;
@@ -20,23 +21,23 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The departure board for a set of stops, in one direction along the line.
+ * The departure board for one trip: everything leaving any of the trip's boarding stops
+ * that will, later on its own journey, call at one of the trip's target stops.
  *
- * "Towards Heuvelstad Station" means exactly what it says: the journey calls at Heuvelstad
- * Station somewhere after the stop you are standing at. Everything else is heading
- * away from it. Nothing here is derived from the destination label, which cannot
- * answer the question — a line 21 signed "Heuvelstad" runs past Heuvelstad Station and on
- * to Bergveld, so the sign on the front points the opposite way to the travel
- * direction. The journey's own stop sequence is the only honest source.
+ * Nothing here is derived from the destination label, which cannot answer the question —
+ * a headsign names the end of the line, not every stop on the way. The journey's own stop
+ * sequence is the only honest source.
  */
 @Service
 public class OvapiService {
@@ -49,12 +50,6 @@ public class OvapiService {
 
     /** How long a bus stays on the board after the time it was expected to leave. */
     private static final int GRACE_MINUTES = 1;
-
-    public static final String TO_STATION = "TO_STATION";
-    public static final String AWAY = "AWAY";
-    /** Show every bus at the stop, in either travel direction — used for stops whose Express
-     *  services don't run via Heuvelstad Station, so a TO/AWAY split would be meaningless. */
-    public static final String BOTH = "BOTH";
 
     /**
      * A panel scrape counts as "stale" once no stop has yielded any departures for this long.
@@ -160,64 +155,56 @@ public class OvapiService {
         }
     }
 
-    public BoardResponse getBoard(List<String> stopCodes, String direction) {
-        String dir = AWAY.equals(direction) ? AWAY
-                   : BOTH.equals(direction) ? BOTH
-                   : TO_STATION;
+    public BoardResponse getBoard(String tripId) {
+        Trip trip = props.tripById(tripId);
+        if (trip == null) return new BoardResponse(null, List.of(), List.of(), false);
 
-        List<Stop> stops = stopCodes.stream()
+        List<Stop> stops = trip.from().stream()
                 .map(props::stopByCode)
                 .filter(java.util.Objects::nonNull)
                 .toList();
-        if (stops.isEmpty()) return new BoardResponse(List.of(), dir, List.of(), false);
 
         ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
 
-        // Everything still due at each of the chosen stops.
+        // Everything still due at each boarding stop, most preferred stop first.
         List<Pending> pending = new ArrayList<>();
         for (Stop stop : stops) {
             for (JourneyAtStop j : panel(stop.code(), now).values()) {
-                // Keep a bus on the board for a minute after it was due: it may still be
+                // Keep a vehicle on the board for a minute after it was due: it may still be
                 // at the stop, and dropping it the instant its time ticks over is how you
-                // end up running for a bus the app has already forgotten.
+                // end up running for a tram the app has already forgotten.
                 if (!now.isBefore(j.expectedTime().plusMinutes(GRACE_MINUTES))) continue;
                 pending.add(new Pending(stop, j));
             }
         }
 
-        boolean both = BOTH.equals(dir);
-
-        // Deciding the direction needs each journey's stop sequence. They are cached for
-        // the day, but a cold cache would otherwise fetch them one at a time. In BOTH mode we
-        // don't classify direction at all, so skip the prefetch entirely.
-        if (!both) {
-            pending.parallelStream()
-                    .forEach(p -> routes.stopSequence(p.journey().journeyId(), p.journey().journeyDate()));
-        }
+        // Matching needs each journey's stop sequence. They are cached for the day, but a
+        // cold cache would otherwise fetch them one at a time.
+        pending.parallelStream()
+                .forEach(p -> routes.stopSequence(p.journey().journeyId(), p.journey().journeyDate()));
 
         List<Departure> out = new ArrayList<>();
+        Set<String> listed = new HashSet<>();
         for (Pending p : pending) {
             JourneyAtStop j = p.journey();
-            if (!both) {
-                JourneyRouteService.Direction d = routes.directionAlong(
-                        j.journeyId(), j.journeyDate(), p.stop().code(), props.getStationCode());
-                // Direction unknown because the route fetch failed: drop the bus rather than assert
-                // AWAY. Guessing AWAY on a drgl blip would pull a bus that is really heading TO the
-                // station off the TO board and misfile it on the AWAY board. BOTH shows everything,
-                // so it skips this check — a route blip can never silently drop a bus there.
-                if (d == JourneyRouteService.Direction.UNKNOWN) continue;
-                String busDir = d == JourneyRouteService.Direction.TO_STATION ? TO_STATION : AWAY;
-                if (!dir.equals(busDir)) continue;
-            }
-            out.add(toDeparture(p.stop(), j));
+            // A tram 5 calls at Dorpsplein West, Oost and Markt in turn; list it once,
+            // at the most preferred stop it has yet to leave. `pending` is in preference order,
+            // and a stop it has already left was dropped above, so the first hit is the one.
+            if (listed.contains(j.journeyId())) continue;
+            // An unknown route (fetch failed) is dropped rather than guessed at.
+            JourneyRouteService.Match m = routes.match(
+                    j.journeyId(), j.journeyDate(), p.stop().code(), trip.to());
+            if (!m.takesYouThere()) continue;
+            listed.add(j.journeyId());
+            Stop alight = props.stopByCode(m.alight());
+            out.add(toDeparture(p.stop(), j, alight != null ? alight.name() : ""));
         }
 
         out.sort(BY_DEPARTURE_TIME);
         // stale = drgl unreachable (isFeedDown), NOT merely "no departures": an empty board on a
-        // quiet night must read as "no buses", only a real feed outage as "Storing". isFeedDown
-        // stays false through a quiet night because drgl still answers with an empty panel.
+        // quiet night must read as "nothing running", only a real feed outage as "Storing".
         return new BoardResponse(
-                stops, dir, out.stream().limit(props.getMaxResults()).toList(), isFeedDown());
+                trip, stops, out.stream().limit(props.getMaxResults()).toList(), isFeedDown());
     }
 
     /**
@@ -334,7 +321,8 @@ public class OvapiService {
                         scheduled.plusMinutes(parseDelay(timeText)),
                         item.select(".ott-linecode").text().trim(),
                         item.select(".ott-destination").text().trim(),
-                        item.select(".ott-platform").text().trim()
+                        item.select(".ott-platform").text().trim(),
+                        modeOf(item.select(".ott-productcategory").text())
                 ));
             }
         } catch (Exception e) {
@@ -379,7 +367,15 @@ public class OvapiService {
         return 0;
     }
 
-    private Departure toDeparture(Stop stop, JourneyAtStop j) {
+    /** drgl labels each departure "Tram • OP" or "Bus • OP"; trams and buses get their own colour. */
+    static String modeOf(String productCategory) {
+        String c = productCategory.trim().toLowerCase(java.util.Locale.ROOT);
+        if (c.startsWith("tram")) return "TRAM";
+        if (c.startsWith("metro")) return "METRO";
+        return "BUS";
+    }
+
+    private Departure toDeparture(Stop stop, JourneyAtStop j, String alightName) {
         return new Departure(
                 stop.code(),
                 stop.name(),
@@ -389,7 +385,8 @@ public class OvapiService {
                 j.lineNumber(),
                 j.destination(),
                 j.platform(),
-                props.liveryOf(j.lineNumber()),
+                j.mode(),
+                alightName,
                 j.expectedTime().toInstant().toEpochMilli(),
                 j.journeyId(),
                 j.journeyDate(),
@@ -409,7 +406,8 @@ public class OvapiService {
             ZonedDateTime expectedTime,
             String lineNumber,
             String destination,
-            String platform
+            String platform,
+            String mode
     ) {
         int delayMinutes() {
             return (int) Duration.between(scheduledTime, expectedTime).toMinutes();

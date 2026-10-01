@@ -19,10 +19,10 @@ import java.util.regex.Pattern;
 /**
  * The ordered list of stops a journey calls at, from drgl's journey page.
  *
- * This is what lets us answer "does this bus actually take me from A to B?" — a
- * bus is only relevant if it calls at A and then, later, at B. Destination labels
- * cannot answer that: a line 21 signed "Heuvelstad" passes Heuvelstad Station and keeps
- * going to Bergveld, so the label points the opposite way to the travel direction.
+ * This is what lets us answer "does this tram actually take me from A to B?" — a
+ * vehicle is only relevant if it calls at A and then, later, at B. Destination labels
+ * cannot answer that: a headsign names the end of the line, not every stop on the way,
+ * and some lines run past the stop they are signed for.
  *
  * A journey's stop sequence never changes, so it is cached for the whole day.
  */
@@ -45,14 +45,16 @@ public class JourneyRouteService {
      */
     private static final long NEGATIVE_TTL_MS = 45_000;
 
-    /** How the journey's own stop sequence answers "does this bus take me towards X?". */
-    public enum Direction {
-        /** The journey calls at the boarding stop and then, later, at the target. */
-        TO_STATION,
-        /** A successful fetch that definitively does NOT reach the target after the stop. */
-        AWAY,
-        /** The route could not be determined (fetch failed) — direction is unknown. */
-        UNKNOWN
+    /**
+     * What a journey's stop sequence says about one trip.
+     *
+     * @param known  false when the route could not be fetched — the caller must drop the
+     *               vehicle rather than guess, or a drgl blip would misfile it
+     * @param alight the stop you would get off at, or null when the journey does not reach
+     *               any of the targets after the boarding stop
+     */
+    public record Match(boolean known, String alight) {
+        public boolean takesYouThere() { return known && alight != null; }
     }
 
     private final TransportProperties props;
@@ -123,25 +125,26 @@ public class JourneyRouteService {
         }
     }
 
-    /**
-     * Which way a journey runs relative to the target, from its own stop sequence.
-     *
-     * <p>Crucially distinguishes a definitive negative (a route we fetched that simply does
-     * not reach {@code to} after {@code from}) from an <em>unknown</em> direction caused by a
-     * failed route fetch. The caller must NOT treat unknown as AWAY: on a drgl blip a bus
-     * genuinely heading to the station would otherwise vanish from the TO board and reappear
-     * on the AWAY board. Unknown buses are dropped instead.
-     */
-    public Direction directionAlong(String journeyId, String journeyDate, String from, String to) {
-        return classify(stopSequence(journeyId, journeyDate), from, to);
+    /** Whether this journey takes you from {@code from} to one of {@code targets}. */
+    public Match match(String journeyId, String journeyDate, String from, List<String> targets) {
+        return match(stopSequence(journeyId, journeyDate), from, targets);
     }
 
-    /** Pure classification of a stop sequence — see {@link #directionAlong}. */
-    static Direction classify(List<String> seq, String from, String to) {
-        if (seq.isEmpty()) return Direction.UNKNOWN;
+    /**
+     * Pure matching of a stop sequence. An empty sequence means the fetch failed, which is
+     * UNKNOWN, never "doesn't go there". The targets are in order of preference, so a tram
+     * that reaches several of them is matched to the first one listed — not the first one
+     * it happens to reach.
+     */
+    static Match match(List<String> seq, String from, List<String> targets) {
+        if (seq.isEmpty()) return new Match(false, null);
         int i = seq.indexOf(from);
-        if (i >= 0 && seq.subList(i + 1, seq.size()).contains(to)) return Direction.TO_STATION;
-        return Direction.AWAY;
+        if (i < 0) return new Match(true, null);
+        List<String> after = seq.subList(i + 1, seq.size());
+        for (String t : targets) {
+            if (after.contains(t)) return new Match(true, t);
+        }
+        return new Match(true, null);
     }
 
     // Package-private (not private) so the single-flight regression test can override fetch()

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  *
  * <p>drgl exposes {@code /journey/{id}/{date}/polyline} as {@code {"polyLines":[<google-encoded>]}}.
  * This is on a public, un-walled board, so the id and date are pinned to a strict shape before
- * they ever reach drgl — only a well-formed OP journey id can, which keeps the endpoint from
+ * they ever reach drgl — only a well-formed journey id (operator:line:trip) can, which keeps the endpoint from
  * being usable as an open proxy (the reason the old raw pass-through proxy was removed).
  */
 @Service
@@ -29,7 +29,7 @@ public class JourneyShapeService {
 
     private static final Logger log = LoggerFactory.getLogger(JourneyShapeService.class);
 
-    private static final Pattern ID_RE = Pattern.compile("OP:\\d+:\\d+");
+    private static final Pattern ID_RE = Pattern.compile("[A-Z]{2,8}:\\d+:\\d+");
     private static final Pattern DATE_RE = Pattern.compile("\\d{8}");
     private static final long CACHE_TTL_MS = 5 * 60_000;   // a journey's shape does not change
     // Cache an *empty* result too, on a short TTL: this is a public, un-walled endpoint, so

@@ -8,11 +8,13 @@ public record Departure(
         int delayMinutes,
         String lineNumber,
         String destination,
-        /** Which platform the bus leaves from, e.g. "Perron I". Only stops with numbered
-            platforms (Heuvelstad Station) supply one; "" everywhere else. */
+        /** Which platform it leaves from, e.g. "Perron C". Only stops with numbered
+            platforms (the Lindelaan bus station, Molendijk) supply one; "" everywhere else. */
         String platform,
-        /** "EXPRESS" (red buses) or "OP" (blue buses) — matches the real livery. */
-        String livery,
+        /** "TRAM", "BUS" or "METRO", from drgl's own label — trams and buses get their own colour. */
+        String mode,
+        /** Name of the stop you would get off at, for trips that show it; "" when unknown. */
+        String alightName,
         /** Absolute expected-departure instant in epoch millis. The frontend floors this and
             the current wall clock to the minute and subtracts, so the countdown can never
             disagree with the on-screen clock (a plain second-truncated diff went off by one). */

@@ -47,80 +47,58 @@ transport:
   # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
   panel-cache-ms: 12000
   max-results: 12
-  # Which vehicles to pull out of the GTFS-RT feed. Trip ids look like
-  # "OP:1021:1024" — the middle number is 1000 + the line number.
-  tracked-lines: [21, 23, 24, 22, 25, 31, 32, 33]
-  # Express runs red buses and red line badges; the other OP lines are blue. Taken
-  # from the line badges printed on the Lange Gracht stop sign itself.
-  express-lines: [31, 32, 33]
-  # "Towards Heuvelstad Station" is measured against this stop.
-  station-code: "NL:S:11257"
-  # Every stop is listed south to north, the way the corridor actually runs, so the
-  # order here is the order they appear on the schematic. Two routes leave Heuvelstad
-  # Station northbound and they are not one line:
-  #   * the 21/22 spine   — Merelstraat, Lange Gracht, Kruidstraat, Weideweg,
-  #                         Smidstraat, HMC, Hof van Heuvel, Bergveld.
-  #   * the 24           — leaves the spine at Merelstraat and runs up the Buitenweg
-  #                         (Wagenmakersstraat, Tuinstraat, Buitenweg) to Heuveldijk.
-  # Whether a given bus is any use to you is decided by its journey's stop sequence,
-  # never by this list — see JourneyRouteService.
-  # Coordinates are the midpoint of the stop's two OpenStreetMap platform nodes.
+  # Which vehicles to pull out of the GTFS-RT feed: OP trip ids look like "OP:5:1001"
+  # (operator, line, trip) and match drgl's journey ids exactly. Only the lines that serve
+  # one of the trips below are worth drawing on the live map.
+  tracked-operator: OP
+  tracked-lines: ["4", "5", "8", "6"]
+  # Coordinates are the midpoint of the stop's OpenStreetMap platforms. Lindelaan has two
+  # separate stops — the tram stop on the Lindelaan and the bus station beside the
+  # railway station — and drgl files them under different codes, so both are listed.
   stops:
-    - code: "NL:S:11257"
-      name: "Heuvelstad Station"
-      lat: 10.14873
-      lon: 20.34380
-    - code: "NL:S:92132"
-      name: "Merelstraat"
-      lat: 10.20614
-      lon: 20.64434
-    - code: "NL:S:32315"
-      name: "Lange Gracht"
-      lat: 10.46363
-      lon: 20.89067
-    - code: "NL:S:39871"
-      name: "Kruidstraat"
-      lat: 10.05403
-      lon: 20.82202
-    # Not on the Station <-> Bergveld corridor: the Express buses cut the corner here,
-    # leaving the spine for Voorbeeldstad. There is no direct bus between here and Hof van Heuvel, and the board will correctly say so rather than offer one.
-    - code: "NL:S:31802"
-      name: "Het Kloostererf"
-      lat: 10.71854
-      lon: 20.44577
-    # The 24, up the Buitenweg. The last of them is the stop on the corner of the
-    # Schildersweg: drgl files it as plain "Buitenweg" and OSM as "Schildersweg".
-    # It is NOT the stop actually called "Schildersweg" (NL:S:74584), which
-    # is 400m west on the 23 and is not wanted here.
-    - code: "NL:S:87427"
-      name: "Wagenmakersstraat"
-      lat: 10.62748
-      lon: 20.27546
-    - code: "NL:S:44274"
-      name: "Tuinstraat"
-      lat: 10.29737
-      lon: 20.98813
-    - code: "NL:S:25246"
-      name: "Weideweg"
-      lat: 10.66898
-      lon: 20.67901
-    - code: "NL:S:15171"
-      name: "Smidstraat"
-      lat: 10.79691
-      lon: 20.24873
-    - code: "NL:S:88419"
-      name: "Buitenweg (Schildersweg)"
-      lat: 10.39393
-      lon: 20.87965
-    - code: "NL:S:44546"
-      name: "Heuvels Medisch Centrum"
-      lat: 10.43438
-      lon: 20.89195
-    - code: "NL:S:48031"
-      name: "Hof van Heuvel"
-      lat: 10.71818
-      lon: 20.56522
-    - code: "NL:S:52681"
-      name: "Bergveld Station"
-      lat: 10.11406
-      lon: 20.32408
+    - code: "NL:S:9003"
+      name: "Dorpsplein Oost"
+      lat: 10.91434
+      lon: 20.02526
+    - code: "NL:S:9012"
+      name: "Markt"
+      lat: 10.12176
+      lon: 20.49692
+    - code: "NL:S:9018"
+      name: "Dorpsplein West"
+      lat: 10.45047
+      lon: 20.85155
+    - code: "NL:S:9005"
+      name: "Lindelaan (tram)"
+      lat: 10.40707
+      lon: 20.40092
+    - code: "NL:S:10039"
+      name: "Lindelaan (bus)"
+      lat: 10.55864
+      lon: 20.56985
+    - code: "NL:S:33456"
+      name: "Station Molendijk"
+      lat: 10.05099
+      lon: 20.71689
+  # The trips the board offers. A vehicle is listed only if its own journey calls at one of
+  # the `from` stops and then, later, at one of the `to` stops — so no per-line allow-list is
+  # needed, and a 5 heading out to Eindplein never shows up as "towards Lindelaan".
+  # Both lists are in order of preference: a tram that calls at several `from` stops is shown
+  # once, at the first one listed, and `to` picks the stop named as where you get off.
+  # `pair` is the trip in the opposite direction, which the board's swap button flips to.
+  trips:
+    - id: to-lindelaan
+      name: "Naar Lindelaan"
+      pair: to-dorp
+      from: ["NL:S:9003", "NL:S:9012", "NL:S:9018"]
+      to: ["NL:S:9005", "NL:S:10039"]
+    - id: to-dorp
+      name: "Naar Dorp"
+      pair: to-lindelaan
+      show-alight: true
+      from: ["NL:S:9005", "NL:S:10039"]
+      to: ["NL:S:9003", "NL:S:9012", "NL:S:9018"]
+    - id: molendijk-dorp
+      name: "Molendijk naar Dorp"
+      from: ["NL:S:33456"]
+      to: ["NL:S:9003"]

@@ -44,7 +44,7 @@ public class TelemetryRecorder {
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("Europe/Amsterdam"));
 
     private final GtfsRtService gtfs;
-    // Fetch-time of the last OP snapshot we recorded — so recordPositions skips a snapshot
+    // Fetch-time of the last vehicle snapshot we recorded — so recordPositions skips a snapshot
     // that hasn't changed since (served stale during a GTFS-RT backoff).
     private long lastPosFetchAt = -1;
     private final OvapiService ovapi;
@@ -73,13 +73,13 @@ public class TelemetryRecorder {
     @Scheduled(initialDelay = 10_000, fixedDelayString = "${transport.recording.position-interval-ms:15000}")
     public void recordPositions() {
         if (!enabled) return;
-        List<VehicleInfo> vehicles = gtfs.getOpVehicles();
+        List<VehicleInfo> vehicles = gtfs.getTrackedVehicles();
         if (vehicles.isEmpty()) return;
-        // Skip an unchanged snapshot: during a 429 backoff getOpVehicles serves the last-good
+        // Skip an unchanged snapshot: during a 429 backoff getTrackedVehicles serves the last-good
         // snapshot for up to 45s, and appending it again under a fresh timestamp fabricates
         // "movement" (a sub-agent measured ~76% byte-identical consecutive rows in the live
         // recording). Only record when the underlying fetch actually advanced.
-        long fetchAt = gtfs.lastOpFetchAt();
+        long fetchAt = gtfs.lastFetchAt();
         if (fetchAt == lastPosFetchAt) return;
         lastPosFetchAt = fetchAt;
         long t = System.currentTimeMillis();

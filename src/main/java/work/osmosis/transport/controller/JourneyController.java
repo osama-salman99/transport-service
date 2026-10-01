@@ -24,7 +24,7 @@ public class JourneyController {
 
     @GetMapping("/api/vehicles")
     public List<VehicleInfo> getVehicles() {
-        return gtfsRtService.getOpVehicles();
+        return gtfsRtService.getTrackedVehicles();
     }
 
     /**

@@ -50,13 +50,13 @@ public class GtfsRtService {
 
     public GtfsRtService(RestTemplate restTemplate, TransportProperties props) {
         this.restTemplate = restTemplate;
-        // Trip ids encode the line as 1000 + line number: line 21 -> "OP:1021:".
+        // OP trip ids carry the plain line number: tram 5 -> "OP:5:".
         this.trackedPrefixes = props.getTrackedLines().stream()
-                .map(line -> "OP:" + (1000 + line) + ":")
+                .map(line -> props.getTrackedOperator() + ":" + line + ":")
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public List<VehicleInfo> getOpVehicles() {
+    public List<VehicleInfo> getTrackedVehicles() {
         long now = System.currentTimeMillis();
         if (now < cacheExpiry) return cachedVehicles;
         try {
@@ -66,7 +66,7 @@ public class GtfsRtService {
                 cachedVehicles = vehicles;
                 cacheExpiry = now + CACHE_TTL_MS;
                 lastFetchAt = now;
-                log.debug("GTFS-RT: {} OP vehicles", vehicles.size());
+                log.debug("GTFS-RT: {} tracked vehicles", vehicles.size());
             }
         } catch (Exception e) {
             // Negative-cache the failure too: otherwise cacheExpiry never advances during an
@@ -86,9 +86,9 @@ public class GtfsRtService {
         return cachedVehicles;
     }
 
-    /** Epoch-ms of the last successful OP fetch (not a cache/backoff serve); 0 before the
+    /** Epoch-ms of the last successful fetch (not a cache/backoff serve); 0 before the
      *  first one. The telemetry recorder uses it to skip re-recording an unchanged snapshot. */
-    public long lastOpFetchAt() {
+    public long lastFetchAt() {
         return lastFetchAt;
     }
 
@@ -110,7 +110,7 @@ public class GtfsRtService {
     }
 
     // OVapi-specific structure (non-standard):
-    //   FeedEntity.field 1 = entity id string == trip_id (e.g. "2026-06-22:OP:1021:1046")
+    //   FeedEntity.field 1 = entity id string == trip_id (e.g. "2026-10-01:OP:5:1001")
     //   FeedEntity.field 4 = VehiclePosition
     //     VehiclePosition.field 2 = Position  (standard has this at field 3)
     private void parseEntity(byte[] bytes, List<VehicleInfo> out) throws IOException {
@@ -173,17 +173,14 @@ public class GtfsRtService {
     private static int fieldOf(int tag) { return tag >>> 3; }
     private static int wireOf(int tag)  { return tag & 0x7; }
 
-    // "2026-06-22:OP:1021:1045" → "OP:1021:1045"
-    private String stripDatePrefix(String tripId) {
-        int idx = tripId.indexOf("OP:");
-        return idx > 0 ? tripId.substring(idx) : tripId;
+    // "2026-10-01:OP:5:1001" → "OP:5:1001"
+    static String stripDatePrefix(String tripId) {
+        return tripId.matches("\\d{4}-\\d{2}-\\d{2}:.*") ? tripId.substring(11) : tripId;
     }
 
-    // "OP:1021:1045" → "21"
-    private String extractLineNumber(String bareId) {
+    // "OP:5:1001" → "5"
+    static String extractLineNumber(String bareId) {
         String[] parts = bareId.split(":");
-        if (parts.length < 2) return bareId;
-        try { return String.valueOf(Integer.parseInt(parts[1].substring(1))); }
-        catch (NumberFormatException e) { return parts[1]; }
+        return parts.length < 2 ? bareId : parts[1];
     }
 }
