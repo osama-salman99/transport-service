@@ -976,6 +976,31 @@
       return out;
     }
 
+    // Cut a polyline's ends off a little past the edges of a W×H screen. Lines are run thousands
+    // of pixels past the frame so they leave it on any screen; drawing (and shading and
+    // animating) that hidden length on every frame is what made the map heavy.
+    function clipToView(pts, W, H, m = 24) {
+      const inside = ([x, y]) => x >= -m && x <= W + m && y >= -m && y <= H + m;
+      // Where segment a→b (a outside, b inside) crosses into the rectangle.
+      const enter = (a, b) => {
+        let t = 0;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        for (const [p, q] of [[-dx, a[0] + m], [dx, W + m - a[0]], [-dy, a[1] + m], [dy, H + m - a[1]]]) {
+          if (p < 0) t = Math.max(t, q / p);
+        }
+        return [a[0] + t * dx, a[1] + t * dy];
+      };
+      let i = 0, j = pts.length - 1;
+      while (i < j && !inside(pts[i + 1])) i++;
+      while (j > i && !inside(pts[j - 1])) j--;
+      const out = pts.slice(i, j + 1);
+      if (out.length < 2) return pts;
+      if (!inside(out[0])) out[0] = enter(out[0], out[1]);
+      const n = out.length - 1;
+      if (!inside(out[n])) out[n] = enter(out[n], out[n - 1]);
+      return out;
+    }
+
     function nearestOn(pts, q) {
       let best = pts[0], bestD = Infinity;
       for (let i = 0; i < pts.length - 1; i++) {
@@ -1074,7 +1099,7 @@
         el('path', { d: t.light, class: 'rlight', 'stroke-width': LINE_W * 0.16, ...tag }, parent);
       };
       const drawn = {};
-      const shapes = Object.fromEntries(ROUTES.map((r) => [r.line, roundPath(runOff(r.pts).map(px), BEND_R * Math.min(1, sc))]));
+      const shapes = Object.fromEntries(ROUTES.map((r) => [r.line, clipToView(roundPath(runOff(r.pts).map(px), BEND_R * Math.min(1, sc)), W, H)]));
       // Each line is a whole tube (colour, edge shadows, highlight), drawn in `z` order: a line
       // that joins another runs underneath it, so the line it joins stays clean at the merge.
       const order = [...ROUTES].sort((a, b) => a.z - b.z);
