@@ -256,6 +256,8 @@
     }
 
     .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 2.5px; }
+    .rcore.TRAM { fill: var(--bus-blue); }
+    .rcore.BUS  { fill: var(--bus-red); }
     .rlake { fill: var(--lake); }
     .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
     .rlabel {
@@ -1150,6 +1152,17 @@
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = STOP_R * Math.min(1, sc);
         el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
+        // Filled with the colour of what stops there: blue for tram, red for bus, half and
+        // half where both do.
+        const modes = [...new Set(ROUTES.filter((rt) => alongOn(drawn[rt.line], [x, y]).off < 2)
+          .map((rt) => modeOf(rt.line)))].sort().reverse();   // TRAM left, BUS right
+        const ri = r * 0.5;
+        if (modes.length === 1) el('circle', { cx: x, cy: y, r: ri, class: `rcore ${modes[0]}` }, gStop);
+        else if (modes.length === 2) {
+          const half = (sweep) => `M${x},${y - ri}A${ri},${ri} 0 0 ${sweep} ${x},${y + ri}Z`;
+          el('path', { d: half(0), class: `rcore ${modes[0]}` }, gStop);
+          el('path', { d: half(1), class: `rcore ${modes[1]}` }, gStop);
+        }
         const g = r + 6;
         const [lx, ly, anchor] = {
           r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
