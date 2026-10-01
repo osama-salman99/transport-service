@@ -242,18 +242,9 @@
     .rglow.inner { opacity: 0.22; }
     #homemap .rglow.dim { opacity: 0; }
 
-    /* You are here: a green dot with a white ring and a soft pulse round it. */
+    /* You are here: a large green glow behind the lines. */
     .rhere { pointer-events: none; }
-    .rhere-dot { fill: #16a34a; stroke: #fff; stroke-width: 2.5px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
-    .rhere-halo {
-      fill: #16a34a; opacity: 0.25;
-      transform-box: fill-box; transform-origin: center;
-      animation: herepulse 2.4s ease-out infinite;
-    }
-    @keyframes herepulse {
-      0%   { transform: scale(1);   opacity: 0.35; }
-      100% { transform: scale(2.6); opacity: 0; }
-    }
+    .rhere-stop { stop-color: #22c55e; }
 
     .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 2.5px; }
     .rcore.TRAM { fill: var(--bus-blue); }
@@ -1055,6 +1046,16 @@
         el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
           .textContent = 'Vijver';
       }
+      // Where you are: a large green glow behind the lines, so the map lights up around you.
+      const spot = hereOnMap();
+      if (spot) {
+        const [x, y] = px(spot);
+        const grad = el('radialGradient', { id: 'hereglow' }, el('defs', {}, svg));
+        for (const [off, a] of [[0, 0.75], [0.35, 0.45], [0.7, 0.14], [1, 0]]) {
+          el('stop', { offset: off, class: 'rhere-stop', 'stop-opacity': a }, grad);
+        }
+        el('circle', { cx: x, cy: y, r: 90, fill: 'url(#hereglow)', class: 'rhere', 'aria-label': 'Jouw locatie' }, svg);
+      }
       const gFlow = el('g', { class: 'rflow' }, svg);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gShade = el('g', { class: 'rshades' }, svg), gLight = el('g', { class: 'rlights' }, svg);
@@ -1139,14 +1140,6 @@
         el('path', { d: t.light, class: 'rlight', 'stroke-width': LINE_W * 0.16, 'data-line': r.line }, gLight);
       }
 
-      const spot = hereOnMap();
-      if (spot) {
-        const [x, y] = px(spot);
-        const g = el('g', { class: 'rhere', 'aria-label': 'Jouw locatie' }, null);
-        el('circle', { cx: x, cy: y, r: 9, class: 'rhere-halo' }, g);
-        el('circle', { cx: x, cy: y, r: 7, class: 'rhere-dot' }, g);
-        hereGroup = g;
-      } else hereGroup = null;
 
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
@@ -1173,10 +1166,8 @@
         }, gStop).textContent = st.label;
       }
 
-      if (hereGroup) svg.appendChild(hereGroup);   // on top of everything
       box.replaceChildren(svg);
     }
-    let hereGroup = null;
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
     function hotLine(line) {
