@@ -232,6 +232,19 @@
     /* While a line is pressed the others step back, so you can see which one you hit. */
     #homemap .dim { opacity: 0.18; }
 
+    /* You are here: a green dot with a white ring and a soft pulse round it. */
+    .rhere { pointer-events: none; }
+    .rhere-dot { fill: #16a34a; stroke: #fff; stroke-width: 2.5px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
+    .rhere-halo {
+      fill: #16a34a; opacity: 0.25;
+      transform-box: fill-box; transform-origin: center;
+      animation: herepulse 2.4s ease-out infinite;
+    }
+    @keyframes herepulse {
+      0%   { transform: scale(1);   opacity: 0.35; }
+      100% { transform: scale(2.6); opacity: 0; }
+    }
+
     .rstop { fill: var(--surface); stroke: var(--text-soft); stroke-width: 2.5px; }
     .rlake { fill: var(--lake); }
     .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
@@ -752,6 +765,7 @@
         $(id).classList.toggle('on', key === screen);
       }
       if (screen !== 'board') setVehiclePolling(false);
+      followHere(screen === 'home');
     }
 
     // The build tag lives in the always-on version badge (#osmosis-ver, bottom-left), which reads
@@ -784,6 +798,7 @@
       state.line = null;
       resetMap();
       show('home');
+      drawHomeMap();   // a position found while on the board shows up now
     }
 
     // ── 1. Route map ─────────────────────────────────────────────────────────
@@ -1033,6 +1048,15 @@
         el('path', { d: t.light, class: 'rlight', 'stroke-width': t.w * 0.16 }, gMix);
       }
 
+      const spot = hereOnMap();
+      if (spot) {
+        const [x, y] = px(spot);
+        const g = el('g', { class: 'rhere', 'aria-label': 'Jouw locatie' }, null);
+        el('circle', { cx: x, cy: y, r: 9, class: 'rhere-halo' }, g);
+        el('circle', { cx: x, cy: y, r: 7, class: 'rhere-dot' }, g);
+        hereGroup = g;
+      } else hereGroup = null;
+
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = st.r * Math.min(1, sc);
@@ -1047,8 +1071,10 @@
         }, gStop).textContent = st.label;
       }
 
+      if (hereGroup) svg.appendChild(hereGroup);   // on top of everything
       box.replaceChildren(svg);
     }
+    let hereGroup = null;
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
     function hotLine(line) {
@@ -1120,9 +1146,83 @@
       return b < a ? back : trip;
     }
 
+    // Where you are on the route map. The map is a schematic, not to scale, so a position is
+    // placed by a best straight-line fit from real coordinates to map coordinates over the
+    // stations, then nudged by the stations' own misfit (closer stations count more), so at a
+    // stop the dot sits exactly on that stop. Nothing is drawn far from every stop.
+    const HERE_MAP_KM = 2.5;
+    let hereFit = null;
+    function fitHere() {
+      const pts = STATIONS.map((st) => ({ st, s: state.stops.find((x) => x.code === st.code) })).filter((p) => p.s);
+      if (pts.length < 3) return null;
+      const lat0 = pts.reduce((a, p) => a + p.s.lat, 0) / pts.length;
+      const lon0 = pts.reduce((a, p) => a + p.s.lon, 0) / pts.length;
+      const km = (lat, lon) => [(lon - lon0) * 111.32 * Math.cos(lat0 * Math.PI / 180), (lat - lat0) * 110.57];
+      // Least squares for x (and y) = a*e + b*n + c, via the 3x3 normal equations.
+      const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], bx = [0, 0, 0], by = [0, 0, 0];
+      for (const p of pts) {
+        const v = [...km(p.s.lat, p.s.lon), 1];
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 3; j++) M[i][j] += v[i] * v[j];
+          bx[i] += v[i] * p.st.x; by[i] += v[i] * p.st.y;
+        }
+      }
+      const solve = (A, b) => {   // Cramer's rule; the stations are never all in a row
+        const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+          - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        const D = det(A);
+        return [0, 1, 2].map((k) => det(A.map((row, i) => row.map((x, j) => (j === k ? b[i] : x)))) / D);
+      };
+      const cx = solve(M, bx), cy = solve(M, by);
+      const lin = (e, n) => [cx[0] * e + cx[1] * n + cx[2], cy[0] * e + cy[1] * n + cy[2]];
+      const anchors = pts.map((p) => {
+        const k = km(p.s.lat, p.s.lon), f = lin(k[0], k[1]);
+        return { k, dx: p.st.x - f[0], dy: p.st.y - f[1] };
+      });
+      return { km, lin, anchors };
+    }
+    function hereOnMap() {
+      if (!here || !state.stops?.length) return null;
+      hereFit ??= fitHere();
+      if (!hereFit) return null;
+      const [e, n] = hereFit.km(here.lat, here.lon);
+      let wsum = 0, dx = 0, dy = 0, nearest = Infinity;
+      for (const a of hereFit.anchors) {
+        const d2 = (a.k[0] - e) ** 2 + (a.k[1] - n) ** 2;
+        nearest = Math.min(nearest, Math.sqrt(d2));
+        if (d2 < 1e-8) return [hereFit.lin(e, n)[0] + a.dx, hereFit.lin(e, n)[1] + a.dy];
+        const w = 1 / d2;
+        wsum += w; dx += w * a.dx; dy += w * a.dy;
+      }
+      if (nearest > HERE_MAP_KM) return null;
+      const [x, y] = hereFit.lin(e, n);
+      return [x + dx / wsum, y + dy / wsum];
+    }
+
+    // While the map is showing, follow your position (only once location is allowed — the map
+    // never asks by itself; the first tap on a line does). Redraw only after a real move.
+    let hereWatch = null, hereDrawn = null;
+    function followHere(on) {
+      if (!navigator.geolocation) return;
+      if (!on) {
+        if (hereWatch != null) navigator.geolocation.clearWatch(hereWatch);
+        hereWatch = null;
+        return;
+      }
+      if (hereWatch != null) return;
+      navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
+        if (p.state !== 'granted' || hereWatch != null || state.screen !== 'home') return;
+        hereWatch = navigator.geolocation.watchPosition((pos) => {
+          here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
+          const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
+          if (moved) { hereDrawn = here; drawHomeMap(); }
+        }, () => {}, { maximumAge: 30_000 });
+      }).catch(() => {});
+    }
+
     // Already allowed earlier: fetch a position quietly, so the first tap needn't wait for it.
     navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
-      if (p.state === 'granted') locate(8000);
+      if (p.state === 'granted') locate(8000).then(() => drawHomeMap());
     }).catch(() => {});
 
     let opening = false;
@@ -1826,6 +1926,7 @@
         state.trips = trips;
         $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
         show('home'); // always start on the map
+        drawHomeMap();   // now that the stops are known, a known position can be placed
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
       }
