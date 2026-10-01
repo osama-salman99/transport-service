@@ -246,6 +246,10 @@
     .rhere-stop { stop-color: #22c55e; }
 
     .rstop { fill: var(--surface); }
+    .rflare { pointer-events: none; }
+    .rflare.TRAM { fill: var(--bus-blue); }
+    .rflare.BUS  { fill: var(--bus-red); }
+    .rflare.MIX  { fill: url(#stopmix); }
     .rring { pointer-events: none; }
     .rcore { fill: var(--text-soft); }
     .rcore.TRAM { fill: var(--bus-blue); }
@@ -1097,6 +1101,7 @@
         el('circle', { cx: x, cy: y, r: 90, fill: 'url(#hereglow)', class: 'rhere', 'aria-label': 'Jouw locatie' }, svg);
       }
       const gFlow = el('g', { class: 'rflow' }, svg);
+      const gRing = el('g', {}, svg);   // stop rings sit under the lines, so a line runs into its ring
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
@@ -1192,6 +1197,61 @@
       }
 
 
+      // Every way a line leaves a stop, with the corner pieces that blend it into the ring: for
+      // each side of the line, a fillet of radius F touching both the line's edge and the ring's
+      // outer edge. `mode` is MIX where a tram and a bus leave the stop together.
+      const stopJoins = (x, y, r) => {
+        const h = LINE_W / 2, Ro = r + h, F = 6;
+        const a = Math.sqrt((Ro + F) ** 2 - (h + F) ** 2);   // how far out the fillet meets the line
+        const ways = [];
+        for (const rt of ROUTES) {
+          const pts = resample(shapes[rt.line], 1), q = alongOn(shapes[rt.line], [x, y]);
+          if (q.off > 2) continue;
+          for (const sgn of [-1, 1]) {
+            const p = pts[Math.round(q.at + sgn * (a + 2))];
+            if (!p) continue;   // the line ends at this stop
+            const len = Math.hypot(p[0] - x, p[1] - y);
+            const u = [(p[0] - x) / len, (p[1] - y) / len];
+            const same = ways.find((w) => w.u[0] * u[0] + w.u[1] * u[1] > Math.cos(Math.PI / 12));
+            if (same) same.modes.add(modeOf(rt.line)); else ways.push({ u, modes: new Set([modeOf(rt.line)]) });
+          }
+        }
+        const fmt = (list) => 'M' + list.map(([px_, py_]) => px_.toFixed(2) + ',' + py_.toFixed(2)).join('L');
+        const out = [];
+        for (const { u, modes } of ways) {
+          const v = [-u[1], u[0]];
+          const at = (al, pe) => [x + u[0] * al + v[0] * pe, y + u[1] * al + v[1] * pe];
+          for (const side of [-1, 1]) {
+            const c = [a, side * (h + F)];                    // fillet centre, in (along, across)
+            const arc = (rad, from, to) => {                  // points on a circle round the centre
+              const res = [];
+              for (let k = 0; k <= 10; k++) {
+                const t = from + (to - from) * k / 10;
+                res.push([c[0] + rad * Math.cos(t), c[1] + rad * Math.sin(t)]);
+              }
+              return res;
+            };
+            const toLine = Math.atan2(-side, 0);              // straight down onto the line's edge
+            let toRing = Math.atan2(-c[1], -c[0]);            // straight at the stop's centre
+            if (toRing - toLine > Math.PI) toRing -= 2 * Math.PI;
+            if (toLine - toRing > Math.PI) toRing += 2 * Math.PI;
+            const curve = arc(F, toLine, toRing);
+            // Back along the ring's middle to just inside the line's edge, then along the line.
+            const end = curve[curve.length - 1], ang0 = Math.atan2(end[1], end[0]);
+            const ang1 = Math.atan2(side * h * 0.46, Math.sqrt(r * r - (h * 0.46) ** 2));
+            const back = [];
+            for (let k = 0; k <= 6; k++) { const t = ang0 + (ang1 - ang0) * k / 6; back.push([r * Math.cos(t), r * Math.sin(t)]); }
+            const poly = [[a, side * h * 0.46], ...curve, ...back];
+            out.push({
+              mode: modes.size > 1 ? 'MIX' : [...modes][0],
+              fill: fmt(poly.map(([al, pe]) => at(al, pe))) + 'Z',
+              shade: fmt(arc(F + LINE_W * 0.14, toLine, toRing).map(([al, pe]) => at(al, pe))),
+            });
+          }
+        }
+        return out;
+      };
+
       // Where trams and buses both stop, the stop is striped red and blue like the twisted line.
       const P = 8;
       const mix = el('pattern', { id: 'stopmix', patternUnits: 'userSpaceOnUse', width: P, height: P, patternTransform: 'rotate(45)' }, el('defs', {}, svg));
@@ -1212,15 +1272,23 @@
         const pulse = (node, f) => node.animate(
           [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 0, offset: 0.42 }, { opacity: 0, offset: 1 }],
           { duration: FLOW.ms, iterations: Infinity, delay: -((((0.13 - f) % 1) + 1) % 1) * FLOW.ms });
-        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gRing), l.f);
         // The ring is a loop of the line itself: same width, same shading, and the same twist
-        // where trams and buses both stop, so the line runs into it and carries on.
-        el('circle', { cx: x, cy: y, r, class: 'rstop' }, gStop);
+        // where trams and buses both stop. It lies under the lines, so each line runs onto it.
         const loop = [];
         for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
-        el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gStop);
-        if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W), class: 'rtwist' }, gStop);
-        tube(loop, gStop);
+        el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gRing);
+        if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W), class: 'rtwist' }, gRing);
+        tube(loop, gRing);
+        // Where a line meets the ring, the corners are filled in with a smooth curve, so the line
+        // widens into the stop instead of butting into a circle (shading carried round the curve).
+        for (const join of stopJoins(x, y, r)) {
+          const cls = join.mode === 'MIX' ? 'MIX' : join.mode;
+          el('path', { d: join.fill, class: `rflare ${cls}` }, gStop);
+          el('path', { d: join.shade, class: 'rshade', 'stroke-width': LINE_W * 0.28 }, gStop);
+        }
+        // Inside the ring: the background, a flash of colour as a pulse passes, and the solid dot.
+        el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: 'rstop' }, gStop);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
         el('circle', { cx: x, cy: y, r: r - LINE_W / 2 - 2.5, class: `rcore ${kind}` }, gStop);
         const g = r + LINE_W / 2 + 4;
