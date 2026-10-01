@@ -264,9 +264,7 @@
     .rcore { fill: var(--text-soft); }
     .rcore.TRAM { fill: var(--bus-blue); }
     .rcore.BUS  { fill: var(--bus-red); }
-    .rcore.MIX  { fill: url(#stopmix); }
-    .rmix-blue { fill: var(--bus-blue); }
-    .rmix-red  { fill: var(--bus-red); }
+    .rring-half { fill: none; stroke: var(--bus-red); stroke-linecap: butt; transition: opacity 0.15s; }
     .rstop-glow, .rstop-lit { pointer-events: none; }
     .rstop-glow { fill-opacity: 0.3; }
     .rstop-glow.TRAM { fill: var(--bus-blue); }
@@ -1101,7 +1099,6 @@
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gRing = el('g', {}, svg);   // stop rings sit under the lines, so a line runs into its ring
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
-      const gRingTop = el('g', {}, svg);   // a striped ring goes over the lines, so its stripes are not cut
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
       const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
       const gHit = el('g', {}, svg);
@@ -1231,11 +1228,23 @@
       }
 
 
-      // Where trams and buses both stop, the stop is striped red and blue like the twisted line.
-      const P = 8;
-      const mix = el('pattern', { id: 'stopmix', patternUnits: 'userSpaceOnUse', width: P, height: P, patternTransform: 'rotate(45)' }, el('defs', {}, svg));
-      el('rect', { width: P, height: P, class: 'rmix-blue' }, mix);
-      el('rect', { width: P / 2, height: P, class: 'rmix-red' }, mix);
+      // A stop that trams and buses share is half red and half blue, split along the twisted
+      // line, which runs across it like any line runs onto its stop. Red goes on top (or on the
+      // right when the line runs straight up and down). Returns the red half as [from, to]
+      // angles, clockwise.
+      const stopHalves = (x, y) => {
+        let best = Infinity, dir = [1, 0];
+        for (const run of mixed) for (let i = 0; i < run.length - 1; i++) {
+          const [a, b] = [run[i], run[i + 1]], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+          const dist = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y);
+          if (dist < best) { best = dist; dir = [dx, dy]; }
+        }
+        let a = Math.atan2(dir[1], dir[0]);
+        const up = Math.sin(a + Math.PI / 2);   // where the clockwise half from `a` bulges: below when > 0
+        if (up > 0.05 || (up > -0.05 && Math.cos(a + Math.PI / 2) < 0)) a += Math.PI;
+        return [[a, a + Math.PI]];
+      };
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = STOP_R * Math.min(1, sc);
@@ -1256,16 +1265,22 @@
         // where trams and buses both stop. It lies under the lines, so each line runs onto it.
         const loop = [];
         for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
-        const gR = kind === 'MIX' ? gRingTop : gRing;
-        el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gR);
+        el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gRing);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: 'rring-lit', 'stroke-width': LINE_W * 0.7, opacity: 0, 'data-line': l.line }, gLit), l.f);
-        if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W), class: 'rtwist' }, gR);
+        const reds = kind === 'MIX' ? stopHalves(x, y) : [];
+        const arc = (rr, [a0, a1], pie) => {
+          const p0 = [x + rr * Math.cos(a0), y + rr * Math.sin(a0)], p1 = [x + rr * Math.cos(a1), y + rr * Math.sin(a1)];
+          return (pie ? `M${x},${y}L` : 'M') + `${p0[0].toFixed(2)},${p0[1].toFixed(2)}A${rr},${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0].toFixed(2)},${p1[1].toFixed(2)}` + (pie ? 'Z' : '');
+        };
+        for (const a of reds) el('path', { d: arc(r, a), class: 'rring-half', 'stroke-width': LINE_W }, gRing);
         tube(loop, null, kind === 'BUS' ? 'BUS' : 'TRAM');
         for (const g of [gGooFill, gGooEdge]) el('circle', { cx: x, cy: y, r, class: `rgoo-disc ${kind === 'BUS' ? 'BUS' : 'TRAM'}` }, g);
         // Inside the ring: the background, a flash of colour as a pulse passes, and the solid dot.
         el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: 'rstop' }, gStop);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
-        el('circle', { cx: x, cy: y, r: r - LINE_W / 2 - 2.5, class: `rcore ${kind}` }, gStop);
+        const rc = r - LINE_W / 2 - 2.5;
+        el('circle', { cx: x, cy: y, r: rc, class: `rcore ${kind === 'MIX' ? 'TRAM' : kind}` }, gStop);
+        for (const a of reds) el('path', { d: arc(rc, a, true), class: 'rcore BUS' }, gStop);
         const g = r + LINE_W / 2 + 4;
         const [lx, ly, anchor] = {
           r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
