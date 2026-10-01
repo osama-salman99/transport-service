@@ -256,6 +256,13 @@
     /* You are here: a large green glow behind the lines. */
     .rhere { pointer-events: none; }
     .rhere-stop { stop-color: #22c55e; }
+    /* Light falling on the lines: the moving glow, a stop's pulse, and the green of where you are. */
+    .rlit { fill: none; stroke: #fff; stroke-linecap: round; opacity: 0.034; pointer-events: none; transition: opacity 0.15s; }
+    .rring-lit { fill: none; stroke: #fff; stroke-opacity: 0.3; pointer-events: none; }
+    .rhere-lit { mix-blend-mode: screen; pointer-events: none; opacity: 0.85; }
+    #homemap .rlit.dim { opacity: 0; }
+    #homemap .rring-lit.dim { visibility: hidden; }
+    #homemap .pressing .rhere-lit { opacity: 0; }
 
     .rstop { fill: var(--surface); }
     .rring { pointer-events: none; }
@@ -1102,8 +1109,9 @@
       }
       // Where you are: a large green glow behind the lines, so the map lights up around you.
       const spot = hereOnMap();
+      let hereAt = null;
       if (spot) {
-        const [x, y] = px(spot);
+        const [x, y] = hereAt = px(spot);
         const grad = el('radialGradient', { id: 'hereglow' }, el('defs', {}, svg));
         for (const [off, a] of [[0, 0.75], [0.35, 0.45], [0.7, 0.14], [1, 0]]) {
           el('stop', { offset: off, class: 'rhere-stop', 'stop-opacity': a }, grad);
@@ -1116,6 +1124,7 @@
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gRingTop = el('g', {}, svg);   // a striped ring goes over the lines, so its stripes are not cut
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg), gShine = el('g', { class: 'rtube-shine' }, svg);
+      const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
@@ -1201,6 +1210,18 @@
           if (!still) path.animate([{ strokeDashoffset: -o }, { strokeDashoffset: -o - period }],
             { duration: FLOW.ms, iterations: Infinity });
         }
+        // The glow lights up the line it runs along: a soft patch of light on the line, brightest
+        // in the middle, built from ten faint strokes, each shorter, centred on the glow.
+        if (!still) {
+          for (let i = 0; i < 10; i++) {
+            const len = 34 - i * 3.4, off = -o - (FLOW.dash - len) / 2;
+            el('path', {
+              d: d(flow.line), class: 'rlit', 'stroke-width': LINE_W * 0.62,
+              'stroke-dasharray': `${len} ${period - len}`, 'stroke-dashoffset': off, 'data-line': r.line,
+            }, gLit).animate([{ strokeDashoffset: off }, { strokeDashoffset: off - period }],
+              { duration: FLOW.ms, iterations: Infinity });
+          }
+        }
       }
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
@@ -1259,6 +1280,7 @@
         for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
         const gR = kind === 'MIX' ? gRingTop : gRing;
         el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gR);
+        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: 'rring-lit', 'stroke-width': LINE_W * 0.7, opacity: 0, 'data-line': l.line }, gLit), l.f);
         if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W), class: 'rtwist' }, gR);
         tube(loop, null, kind === 'BUS' ? 'BUS' : 'TRAM');
         for (const g of [gGooFill, gGooEdge]) el('circle', { cx: x, cy: y, r, class: `rgoo-disc ${kind === 'BUS' ? 'BUS' : 'TRAM'}` }, g);
@@ -1277,12 +1299,9 @@
       }
 
       box.replaceChildren(svg);
-      bakeMelt(svg, gGooFill, gGooEdge, W, H);
+      bakeMelt(svg, gGooFill, gGooEdge, W, H, hereAt && { at: hereAt, g: gHereLit });
     }
 
-    // The melted layers are blurred, and a blur under moving things is redone on every frame
-    // of the animation, which made the map lag on phones. They never change, so each is drawn
-    // once into a picture, and the picture replaces it.
     // The melted lines are blurred and sharpened again ("gooey"), which costs seconds on a phone
     // if the browser does it on the page: everything freezes meanwhile. So a background worker
     // does it in plain arrays and hands back two finished pictures — the colour fill and the
@@ -1290,7 +1309,40 @@
     // every frame). The pictures are kept in the browser's cache, so opening the page again
     // reuses them. Each layer fades in when its picture is ready.
     function meltWorker() {
-      onmessage = async ({ data: { id, shapes, W, H, k, goo, erode, edgeA } }) => {
+      // The green light of where you are, on the lines only: the glow's colour, faded out from
+      // the middle, wherever the melted shape is.
+      const hereLit = async ({ id, fill, W, H, k, at, R, colour, stops }) => {
+        const bm = await createImageBitmap(fill), w = bm.width, h = bm.height;
+        const c = new OffscreenCanvas(w, h), cx = c.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bm, 0, 0);
+        const x0 = Math.max(0, Math.floor((at[0] - R) * k)), x1 = Math.min(w, Math.ceil((at[0] + R) * k));
+        const y0 = Math.max(0, Math.floor((at[1] - R) * k)), y1 = Math.min(h, Math.ceil((at[1] + R) * k));
+        const out = new ImageData(w, h), o = out.data;
+        if (x1 > x0 && y1 > y0) {
+          const src = cx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+          const strength = (t) => {
+            for (let i = 1; i < stops.length; i++) {
+              const [a, pa] = stops[i - 1], [b, pb] = stops[i];
+              if (t <= b) return pa + (pb - pa) * ((t - a) / (b - a || 1));
+            }
+            return 0;
+          };
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const a = src[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3];
+            if (!a) continue;
+            const t = Math.hypot((x + 0.5) / k - at[0], (y + 0.5) / k - at[1]) / R;
+            if (t >= 1) continue;
+            const q = (y * w + x) * 4;
+            o[q] = colour[0]; o[q + 1] = colour[1]; o[q + 2] = colour[2]; o[q + 3] = a * strength(t);
+          }
+        }
+        const pc = new OffscreenCanvas(w, h);
+        pc.getContext('2d').putImageData(out, 0, 0);
+        postMessage({ id, lit: await pc.convertToBlob({ type: 'image/png' }) });
+      };
+      onmessage = async ({ data }) => {
+        if (data.kind === 'here') return hereLit(data);
+        const { id, shapes, W, H, k, goo, erode, edgeA } = data;
         const w = Math.round(W * k), h = Math.round(H * k), n = w * h;
         // The blur is smooth, so it is worked out at half the size and read back in between.
         const S = 2, kl = k / S, wl = Math.ceil(w / S) + 1, hl = Math.ceil(h / S) + 1, nl = wl * hl;
@@ -1372,6 +1424,16 @@
       };
     }
     let melter = null, meltJobs = 0;
+    function askMelter(job) {
+      melter ??= new Worker(URL.createObjectURL(new Blob([`(${meltWorker})()`], { type: 'text/javascript' })));
+      melter.onmessage = ({ data }) => { meltWaiting.get(data.id)?.(data); meltWaiting.delete(data.id); };
+      const id = ++meltJobs;
+      return new Promise((res, rej) => {
+        meltWaiting.set(id, res);
+        melter.onerror = (e) => { meltWaiting.delete(id); rej(e); };
+        melter.postMessage({ id, ...job });
+      });
+    }
     const meltWaiting = new Map(), meltMade = new Map();   // recipe → promise of the two picture addresses
     function meltPictures(job) {
       const key = JSON.stringify(job);
@@ -1383,21 +1445,17 @@
           name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
           cache = await caches.open('map-melt-v1');
           const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
-          if (a && b) return { fill: URL.createObjectURL(await a.blob()), edge: URL.createObjectURL(await b.blob()), cached: true };
+          if (a && b) {
+            const fillPng = await a.blob();
+            return { fill: URL.createObjectURL(fillPng), edge: URL.createObjectURL(await b.blob()), fillPng, cached: true };
+          }
         } catch { cache = null; /* no cache here: just make them */ }
-        melter ??= new Worker(URL.createObjectURL(new Blob([`(${meltWorker})()`], { type: 'text/javascript' })));
-        melter.onmessage = ({ data }) => { meltWaiting.get(data.id)?.(data); meltWaiting.delete(data.id); };
-        const id = ++meltJobs;
-        const out = await new Promise((res, rej) => {
-          meltWaiting.set(id, res);
-          melter.onerror = (e) => { meltWaiting.delete(id); rej(e); };
-          melter.postMessage({ id, ...job });
-        });
+        const out = await askMelter(job);
         if (cache) {
           const put = (b, n) => cache.put(name + n, new Response(b, { headers: { 'content-type': 'image/png' } }));
           Promise.all([put(out.fill, '-fill'), put(out.edge, '-edge')]).catch(() => {});
         }
-        return { fill: URL.createObjectURL(out.fill), edge: URL.createObjectURL(out.edge), cached: false };
+        return { fill: URL.createObjectURL(out.fill), edge: URL.createObjectURL(out.edge), fillPng: out.fill, cached: false };
       })();
       if (meltMade.size > 8) meltMade.delete(meltMade.keys().next().value);
       meltMade.set(key, made);
@@ -1405,7 +1463,7 @@
       return made;
     }
 
-    function bakeMelt(svg, gFill, gEdge, W, H) {
+    function bakeMelt(svg, gFill, gEdge, W, H, here) {
       const NS = 'http://www.w3.org/2000/svg';
       const k = Math.min(1.5 * Math.min(3, devicePixelRatio || 1), Math.sqrt(5e6 / (W * H)));
       // The shapes, with the colours from the stylesheet written in (the worker has no page).
@@ -1427,6 +1485,12 @@
       meltPictures({ shapes, W, H, k, goo: GOO, erode: LINE_W * 0.28, edgeA: 0.16 }).then((p) => {
         if (!svg.isConnected) return;
         show(gFill, p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
+        if (!here) return;
+        const stops = [...svg.querySelectorAll('#hereglow stop')].map((s) => [+s.getAttribute('offset'), +s.getAttribute('stop-opacity')]);
+        const colour = getComputedStyle(svg.querySelector('#hereglow stop')).stopColor.match(/\d+/g).slice(0, 3).map(Number);
+        askMelter({ kind: 'here', fill: p.fillPng, W, H, k, at: here.at, R: 90, colour, stops }).then((r) => {
+          if (svg.isConnected) show(here.g, URL.createObjectURL(r.lit), true);
+        }, () => {});
       }, () => { if (svg.isConnected) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); } });
     }
 
