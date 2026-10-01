@@ -232,6 +232,14 @@
     /* While a line is pressed the others step back, so you can see which one you hit. */
     #homemap .dim { opacity: 0.18; }
 
+    /* The glow flowing along each line toward where a tap would take you. */
+    .rglow { fill: none; stroke-linecap: round; pointer-events: none; transition: opacity 0.15s; }
+    .rglow.TRAM { stroke: var(--bus-blue); }
+    .rglow.BUS  { stroke: var(--bus-red); }
+    .rglow.outer { opacity: 0.12; }
+    .rglow.inner { opacity: 0.22; }
+    #homemap .rglow.dim { opacity: 0; }
+
     /* You are here: a green dot with a white ring and a soft pulse round it. */
     .rhere { pointer-events: none; }
     .rhere-dot { fill: #16a34a; stroke: #fff; stroke-width: 2.5px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
@@ -964,6 +972,41 @@
       return best;
     }
 
+    // Where along a polyline (in px from its start) the point nearest to q lies, and how far
+    // q is from the line.
+    function alongOn(pts, q) {
+      let at = 0, run = 0, bestD = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+        const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+        const t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / (l * l)));
+        const d = Math.hypot(ax + t * dx - q[0], ay + t * dy - q[1]);
+        if (d < bestD) { bestD = d; at = run + t * l; }
+        run += l;
+      }
+      return { at, off: bestD };
+    }
+
+    // The glow that flows along each line, toward where a tap on it would take you. Lines that
+    // share a road share a station to time the pulses from, so their pulses move as one.
+    const FLOW = { dash: 34, gap: 96, ms: 2600 };
+    const FLOW_SYNC = ['NL:S:9005', 'NL:S:33456'];   // Lindelaan, else Molendijk
+    function flowOf(r, pts, stationAt) {
+      const first = tripById(r.trip);
+      if (!first) return null;
+      const trip = nearerEnd(first);
+      const onLine = (codes) => codes
+        .map((c) => stationAt(c)).filter(Boolean)
+        .map((q) => alongOn(pts, q)).filter((a) => a.off < 2).map((a) => a.at);
+      const from = onLine(trip.from), to = onLine(trip.to);
+      if (!from.length || !to.length) return null;
+      const forward = Math.min(...to) > Math.min(...from);
+      const line = forward ? pts : [...pts].reverse();
+      const sync = FLOW_SYNC.map((c) => stationAt(c)).filter(Boolean)
+        .map((q) => alongOn(line, q)).find((a) => a.off < 2);
+      return { line, phase: sync ? sync.at : 0 };
+    }
+
     function drawHomeMap() {
       const box = $('homemap');
       const W = box.clientWidth, H = box.clientHeight;
@@ -993,6 +1036,7 @@
         el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
           .textContent = 'Vijver';
       }
+      const gFlow = el('g', { class: 'rflow' }, svg);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg), gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
@@ -1017,6 +1061,27 @@
         }, gBadge);
         el('rect', { x: -bw / 2, y: -12, width: bw, height: 24, rx: 12 }, g);
         el('text', {}, g).textContent = r.line;
+      }
+
+      const stationAt = (code) => {
+        const st = STATIONS.find((x) => x.code === code);
+        return st && (st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]));
+      };
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const period = FLOW.dash + FLOW.gap;
+      for (const r of order) {
+        const flow = flowOf(r, shapes[r.line], stationAt);
+        if (!flow) continue;
+        // A pulse sits on the sync station at the start of every cycle, on every line.
+        const o = ((flow.phase % period) + period) % period;
+        for (const [cls, w] of [['outer', LINE_W * 3.2], ['inner', LINE_W * 2]]) {
+          const path = el('path', {
+            d: d(flow.line), class: `rglow ${cls} ${modeOf(r.line)}`, 'stroke-width': w,
+            'stroke-dasharray': `${FLOW.dash} ${FLOW.gap}`, 'stroke-dashoffset': -o, 'data-line': r.line,
+          }, gFlow);
+          if (!still) path.animate([{ strokeDashoffset: -o }, { strokeDashoffset: -o - period }],
+            { duration: FLOW.ms, iterations: Infinity });
+        }
       }
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
