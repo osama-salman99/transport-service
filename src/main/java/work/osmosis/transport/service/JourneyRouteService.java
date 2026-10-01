@@ -68,7 +68,14 @@ public class JourneyRouteService {
         this.props = props;
     }
 
-    private record CacheEntry(List<String> seq, long expiresAt) {}
+    /**
+     * One stop on a journey, with its timetable times as minutes after midnight (-1 when drgl
+     * lists none: the first stop has no arrival, the last no departure). Timetable times, not
+     * live ones, so a cached route stays right all day.
+     */
+    record Call(String code, int arrival, int departure) {}
+
+    private record CacheEntry(List<Call> calls, List<String> seq, long expiresAt) {}
 
     /** Ordered stop codes for a journey, or an empty list if it could not be fetched. */
     public List<String> stopSequence(String journeyId, String journeyDate) {
@@ -105,13 +112,13 @@ public class JourneyRouteService {
                 // cache twice per 15s poll. Bound growth with a coarse cap (a day is well
                 // under it; this clears at most once every several days).
                 if (cache.size() >= MAX_CACHE_ENTRIES) cache.clear();
-                seq = r.seq();
+                seq = r.calls().stream().map(Call::code).toList();
                 // A real route never changes → keep for the day (cap-cleared). A genuine
                 // empty (200, no stops) is only held for NEGATIVE_TTL_MS to avoid a storm.
                 long expiresAt = seq.isEmpty()
                         ? System.currentTimeMillis() + NEGATIVE_TTL_MS
                         : Long.MAX_VALUE;
-                cache.put(key, new CacheEntry(seq, expiresAt));
+                cache.put(key, new CacheEntry(r.calls(), seq, expiresAt));
             }
             future.complete(seq);
             return seq;
@@ -123,6 +130,33 @@ public class JourneyRouteService {
             if (!future.isDone()) future.complete(List.of());
             inflight.remove(key, future);
         }
+    }
+
+    /**
+     * Timetabled minutes from leaving {@code from} to arriving at {@code alight} on this
+     * journey, or null when the route or either time is unknown.
+     */
+    public Integer rideMinutes(String journeyId, String journeyDate, String from, String alight) {
+        if (alight == null) return null;
+        stopSequence(journeyId, journeyDate);   // makes sure the route is cached
+        CacheEntry e = cache.get(journeyDate + '\t' + journeyId);
+        return e == null ? null : rideMinutes(e.calls(), from, alight);
+    }
+
+    /** Pure part of {@link #rideMinutes(String, String, String, String)}. */
+    static Integer rideMinutes(List<Call> calls, String from, String alight) {
+        int i = -1;
+        for (int k = 0; k < calls.size(); k++) if (calls.get(k).code().equals(from)) { i = k; break; }
+        if (i < 0) return null;
+        for (int k = i + 1; k < calls.size(); k++) {
+            if (!calls.get(k).code().equals(alight)) continue;
+            Call a = calls.get(i), b = calls.get(k);
+            int leave = a.departure() >= 0 ? a.departure() : a.arrival();
+            int reach = b.arrival() >= 0 ? b.arrival() : b.departure();
+            if (leave < 0 || reach < 0) return null;
+            return Math.floorMod(reach - leave, 24 * 60);   // a ride across midnight wraps
+        }
+        return null;
     }
 
     /** Whether this journey takes you from {@code from} to one of {@code targets}. */
@@ -149,7 +183,28 @@ public class JourneyRouteService {
 
     // Package-private (not private) so the single-flight regression test can override fetch()
     // to throw, exercising the "future completed on any Throwable" path in stopSequence().
-    record FetchResult(List<String> seq, boolean ok) {}
+    record FetchResult(List<Call> calls, boolean ok) {}
+
+    private static final Pattern HHMM = Pattern.compile("(\\d{1,2}):(\\d{2})");
+
+    /** "23:52 +1" → 1432: the timetable time; the "+1" (live delay) is left off. */
+    static int minuteOfDay(Element span) {
+        if (span == null) return -1;
+        Matcher m = HHMM.matcher(span.text());
+        return m.find() ? Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2)) : -1;
+    }
+
+    /** The stops on a drgl journey page, in order, each with its timetable times. */
+    static List<Call> parseCalls(Document doc) {
+        List<Call> calls = new ArrayList<>();
+        for (Element a : doc.select("a[href*='/stop/']")) {
+            Matcher m = STOP_HREF.matcher(a.attr("href"));
+            if (m.find()) calls.add(new Call(m.group(1),
+                    minuteOfDay(a.selectFirst(".ott-call-arrivaltime")),
+                    minuteOfDay(a.selectFirst(".ott-call-departuretime"))));
+        }
+        return calls;
+    }
 
     protected FetchResult fetch(String journeyId, String journeyDate) {
         String url = props.getDrgl().getBaseUrl() + "/journey/" + journeyId + "/" + journeyDate;
@@ -159,14 +214,10 @@ public class JourneyRouteService {
                     .timeout(FETCH_TIMEOUT_MS)
                     .get();
 
-            List<String> codes = new ArrayList<>();
-            for (Element a : doc.select("a[href*='/stop/']")) {
-                Matcher m = STOP_HREF.matcher(a.attr("href"));
-                if (m.find()) codes.add(m.group(1));
-            }
+            List<Call> calls = parseCalls(doc);
             // ok=true even when empty: the page loaded, so this is a genuine empty (markup
             // change or a blank page), safe to negative-cache — not a fetch error.
-            return new FetchResult(codes, true);
+            return new FetchResult(calls, true);
         } catch (Exception e) {
             log.warn("Could not fetch route for journey {}: {}", journeyId, e.getMessage());
             return new FetchResult(List.of(), false);

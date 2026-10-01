@@ -416,6 +416,7 @@
     .dep-sub.alight { color: var(--text); font-weight: 700; }
 
     .dep-sub .late { color: var(--bus-red); font-weight: 700; }
+    .dep-sub .ride { color: var(--text); }
     .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
 
     /* Live-location ETA: its own labelled line under the schedule, so it reads as a distinct,
@@ -1241,6 +1242,10 @@
       // on rows with a live bus — the only rows it can apply to. Until the model is trained it is
       // null and reads "N/A". It's a distinct, labelled line so it never crowds the countdown.
       const etaHtml = live ? etaLine(d.etaMinutes) : '';
+      // How long the ride takes, boarding stop to the stop you get off, from the timetable. Put
+      // before the headsign so a long destination name truncates instead of hiding it.
+      const ride = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0
+        ? ` · <span class="ride">rit ${d.rideMinutes} min</span>` : '';
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
@@ -1250,7 +1255,7 @@
               ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
               ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
-            <span class="dep-sub">${when} · ${esc(d.destination)}</span>
+            <span class="dep-sub">${when}${ride} · ${esc(d.destination)}</span>
             ${state.trip?.showAlight && d.alightName
               ? `<span class="dep-sub alight">Uitstappen: ${esc(d.alightName)}</span>` : ''}
             ${etaHtml}

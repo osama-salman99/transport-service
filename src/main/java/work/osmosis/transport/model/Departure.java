@@ -24,5 +24,8 @@ public record Departure(
         /** Model-predicted whole-minutes until the bus reaches this stop, from its live location.
             null when there is no live vehicle or no trained model yet — the UI renders that as
             "N/A". Serialised as JSON null so the frontend can tell "no prediction" from a real 0. */
-        Integer etaMinutes
+        Integer etaMinutes,
+        /** Timetabled minutes from boarding to getting off, from the journey's stop times;
+            null when unknown. */
+        Integer rideMinutes
 ) {}

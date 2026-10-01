@@ -197,7 +197,8 @@ public class OvapiService {
             if (!m.takesYouThere()) continue;
             listed.add(j.journeyId());
             Stop alight = props.stopByCode(m.alight());
-            out.add(toDeparture(p.stop(), j, alight != null ? alight.name() : ""));
+            out.add(toDeparture(p.stop(), j, alight != null ? alight.name() : "",
+                    routes.rideMinutes(j.journeyId(), j.journeyDate(), p.stop().code(), m.alight())));
         }
 
         out.sort(BY_DEPARTURE_TIME);
@@ -375,7 +376,7 @@ public class OvapiService {
         return "BUS";
     }
 
-    private Departure toDeparture(Stop stop, JourneyAtStop j, String alightName) {
+    private Departure toDeparture(Stop stop, JourneyAtStop j, String alightName, Integer rideMinutes) {
         return new Departure(
                 stop.code(),
                 stop.name(),
@@ -395,7 +396,8 @@ public class OvapiService {
                 // (scheduled+delay) here silently double-counted the delay and skewed the live
                 // feature away from the timetable time the offline trainer records as "sched".
                 eta.etaMinutes(j.journeyId(), stop.code(), j.lineNumber(),
-                        j.delayMinutes(), j.scheduledTime().toInstant().toEpochMilli())
+                        j.delayMinutes(), j.scheduledTime().toInstant().toEpochMilli()),
+                rideMinutes
         );
     }
 
