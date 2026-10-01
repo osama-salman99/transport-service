@@ -244,8 +244,10 @@
     .rglow { fill: none; stroke-linecap: round; pointer-events: none; transition: opacity 0.15s; }
     .rglow.TRAM { stroke: var(--bus-blue); }
     .rglow.BUS  { stroke: var(--bus-red); }
-    .rglow.outer { opacity: 0.12; }
-    .rglow.inner { opacity: 0.22; }
+    /* Each glow is solid inside a see-through group, so where a red and a blue glow cross, the
+       one on top shows instead of the two mixing into purple. */
+    .rflow.outer { opacity: 0.12; }
+    .rflow.inner { opacity: 0.22; }
     #homemap .rglow.dim { opacity: 0; }
 
     /* You are here: a large green glow behind the lines. */
@@ -266,10 +268,10 @@
     .rcore.BUS  { fill: var(--bus-red); }
     .rring-half { fill: none; stroke: var(--bus-red); stroke-linecap: butt; transition: opacity 0.15s; }
     .rstop-glow, .rstop-lit { pointer-events: none; }
-    .rstop-glow { fill-opacity: 0.3; }
+    .rstop-glows { opacity: 0.3; }
     .rstop-glow.TRAM { fill: var(--bus-blue); }
     .rstop-glow.BUS  { fill: var(--bus-red); }
-    .rstop-lit { fill-opacity: 0.35; }
+    .rstop-lits { opacity: 0.35; }
     .rstop-lit.TRAM { fill: var(--bus-blue); }
     .rstop-lit.BUS  { fill: var(--bus-red); }
     #homemap .rstop-glow.dim, #homemap .rstop-lit.dim { visibility: hidden; }
@@ -931,7 +933,11 @@
     // across the middle, curving along the line at its sides), and a soft shadow at the edges
     // with a highlight near the top (the light on the melted shape) makes it look round.
     // The bands stay inside the line, so it keeps its thickness. Returns the red bands.
-    function twistPath(run, w) {
+    // `ends` says, for the start and the end, which side red should be on where the two lines
+    // part (+1 or -1, as a side of the line's direction; 0 when nothing parts there). The twist
+    // is stretched a little so it ends half way across a band edge, red on that side and blue on
+    // the other, and runs on into the two lines side by side instead of stopping in a wedge.
+    function twistPath(run, w, ends = [0, 0]) {
       const P = 18, LEAN = 6;               // pixels per red+blue pair; how far a band edge winds
       const pts = resample(run, 1);
       const S = [0];
@@ -963,9 +969,21 @@
         for (let k = 1; k < n; k++) out.push(at(s0 + (s1 - s0) * k / n, off));
         return out;
       };
+      // Band edges at k * L / n. An edge where red starts has red on the -1 side at its middle;
+      // an edge where red stops has it on the +1 side.
+      const startsRed = ends[0] ? ends[0] < 0 : ends[1] ? null : true;
+      let n = Math.max(1, Math.round(2 * L / P));
+      let first = startsRed ?? true;
+      if (ends[1]) {
+        const lastStarts = ends[1] < 0;
+        if (startsRed === null) first = (n % 2 === 0) === lastStarts;
+        else if ((n % 2 === 0) !== (first === lastStarts)) n = Math.max(1, n + (2 * L / P > n ? 1 : -1));
+        if ((n % 2 === 0) !== (first === lastStarts)) n += 1;
+      }
+      const half = L / n;
       let red = '';
-      for (let c = P / 4; c < L + LEAN; c += P) {
-        const c1 = c + P / 2;
+      for (let k = first ? 0 : -1; k <= n; k += 2) {
+        const c = k * half, c1 = c + half;
         red += 'M' + fmt([...edge(c, 1), ...side(c + LEAN, c1 + LEAN, w / 2), ...edge(c1, -1), ...side(c1 - LEAN, c - LEAN, -w / 2)]) + 'Z';
       }
       return red;
@@ -1095,8 +1113,9 @@
         }
         el('circle', { cx: x, cy: y, r: 90, fill: 'url(#hereglow)', class: 'rhere', 'aria-label': 'Jouw locatie' }, svg);
       }
-      const gFlow = el('g', { class: 'rflow' }, svg);
+      const gFlow = { outer: el('g', { class: 'rflow outer' }, svg), inner: el('g', { class: 'rflow inner' }, svg) };
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
+      const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
       const gRing = el('g', {}, svg);   // stop rings sit under the lines, so a line runs into its ring
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
@@ -1181,7 +1200,7 @@
           const path = el('path', {
             d: d(flow.line), class: `rglow ${cls} ${modeOf(r.line)}`, 'stroke-width': w,
             'stroke-dasharray': `${FLOW.dash} ${FLOW.gap}`, 'stroke-dashoffset': -o, 'data-line': r.line,
-          }, gFlow);
+          }, gFlow[cls]);
           if (!still) path.animate([{ strokeDashoffset: -o }, { strokeDashoffset: -o - period }],
             { duration: FLOW.ms, iterations: Infinity });
         }
@@ -1211,7 +1230,7 @@
         const pts = resample(shapes[r.line], 3);
         let run = [];
         const flush = () => {
-          if (run.length > 1) mixed.push(run);
+          if (run.length > 1) mixed.push(Object.assign(run, { tram: shapes[r.line] }));
           run = [];
         };
         for (let i = 0; i < pts.length - 1; i++) {
@@ -1221,30 +1240,102 @@
         }
         flush();
       }
-      for (const run of mixed) {
-        // Its own tram-blue base, whatever line happens to be drawn on top on this road.
-        el('path', { d: d(run), class: 'rline rbase TRAM', 'stroke-width': LINE_W }, gMix);
-        el('path', { d: twistPath(run, LINE_W), class: 'rtwist' }, gMix);
-      }
-
-
+      // Which side the bus is on just past each end of a twisted stretch, where the lines part.
+      const partSide = (run, tram, end) => {
+        const [a, b] = end ? [run[run.length - 2], run[run.length - 1]] : [run[1], run[0]];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        const q = [b[0] + t[0] * LINE_W, b[1] + t[1] * LINE_W], tq = nearestOn(tram, q);
+        let bq = null, bd = LINE_W * 1.5;
+        for (const bus of busShapes) { const o = nearestOn(bus, tq), dd = Math.hypot(o[0] - tq[0], o[1] - tq[1]); if (dd < bd) { bd = dd; bq = o; } }
+        if (!bq) return 0;
+        // The side as seen along the run's own direction (at the start, `t` points backwards).
+        const side = (bq[0] - tq[0]) * -t[1] + (bq[1] - tq[1]) * t[0];
+        return Math.abs(side) < 0.05 ? 0 : (side > 0) === end ? 1 : -1;
+      };
       // A stop that trams and buses share is half red and half blue, split along the twisted
       // line, which runs across it like any line runs onto its stop. Red goes on top (or on the
       // right when the line runs straight up and down). Returns the red half as [from, to]
       // angles, clockwise.
       const stopHalves = (x, y) => {
+        // The line's direction across the whole stop, not along the one tiny piece nearest its
+        // middle: on a curve that piece leans, and the split would show beside the line.
         let best = Infinity, dir = [1, 0];
-        for (const run of mixed) for (let i = 0; i < run.length - 1; i++) {
-          const [a, b] = [run[i], run[i + 1]], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
-          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
-          const dist = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y);
-          if (dist < best) { best = dist; dir = [dx, dy]; }
+        const reach = Math.round(STOP_R);
+        for (const run of mixed) {
+          const pts = resample(run, 1);
+          for (let i = 0; i < pts.length; i++) {
+            const dist = Math.hypot(pts[i][0] - x, pts[i][1] - y);
+            if (dist >= best) continue;
+            best = dist;
+            const p0 = pts[Math.max(0, i - reach)], p1 = pts[Math.min(pts.length - 1, i + reach)];
+            dir = [p1[0] - p0[0], p1[1] - p0[1]];
+          }
         }
         let a = Math.atan2(dir[1], dir[0]);
         const up = Math.sin(a + Math.PI / 2);   // where the clockwise half from `a` bulges: below when > 0
         if (up > 0.05 || (up > -0.05 && Math.cos(a + Math.PI / 2) < 0)) a += Math.PI;
         return [[a, a + Math.PI]];
       };
+      // A twisted stretch that starts or ends at a shared stop begins at the ring's outer edge
+      // instead: the stop already shows both colours, and a twist inside the ring would only peek
+      // out beside it as slivers. Its red then starts on the side of the stop's red half.
+      const R0 = STOP_R * Math.min(1, sc) + LINE_W / 2;
+      const stopXY = STATIONS.map((st) => st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]));
+      const offStops = (run) => {
+        let pts = resample(run, 1), cut = pts.slice(2, -2);
+        const ends = [partSide(run, run.tram, false), partSide(run, run.tram, true)];
+        for (const end of [0, 1]) {
+          if (end) { pts.reverse(); cut.reverse(); }
+          const c = stopXY.find((q) => Math.hypot(pts[0][0] - q[0], pts[0][1] - q[1]) < R0 + 2);
+          if (c) {
+            const dist = (q) => Math.hypot(q[0] - c[0], q[1] - c[1]);
+            let i = 0;
+            while (i < pts.length - 2 && (dist(pts[i]) < R0 || dist(pts[i + 1]) < dist(pts[i]))) i++;
+            pts = pts.slice(i);
+            i = 0;
+            while (i < cut.length - 2 && dist(cut[i + 1]) < dist(cut[i])) i++;
+            cut = cut.slice(i);
+            const [[a]] = stopHalves(c[0], c[1]), red = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)];
+            const t = end ? [pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]] : [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]];
+            ends[end] = red[0] * -t[1] + red[1] * t[0] > 0 ? 1 : -1;
+          }
+          if (end) { pts.reverse(); cut.reverse(); }
+        }
+        return { pts, ends, cut };
+      };
+      // The lines under a twisted stretch are cut away there, from stop centre to stop centre:
+      // their soft edges would otherwise show as a seam beside the twist, and the bus as a red bar
+      // between the twist's end and the stop's ring. Where a line runs on into the stop from the
+      // far side, it still shows.
+      const mixCut = el('mask', { id: 'mixcut', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H }, defs);
+      el('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff' }, mixCut);
+      if (mixed.length) gLine.setAttribute('mask', 'url(#mixcut)');
+      for (const run of mixed) {
+        const { pts, ends, cut } = offStops(run);
+        if (cut.length > 1) el('path', { d: d(cut), fill: 'none', stroke: '#000', 'stroke-width': LINE_W + 1.5 }, mixCut);
+        // Under a shared stretch the melted fill is half red and half blue, red on the side the
+        // stop's red half (or the bus, where the lines part) is on, so the soft joins on to the
+        // stops and the parting lines take their own colour instead of whichever line was drawn
+        // last.
+        const full = resample(run, 1);
+        el('path', { d: d(full), class: 'rgoo TRAM', 'stroke-width': LINE_W }, gGooFill);
+        const sides = [ends[0] || ends[1], ends[1] || ends[0]];
+        if (sides[0]) for (const half of [0, 1]) {
+          const m = full.length >> 1, part = half ? full.slice(m - 1) : full.slice(0, m + 1);
+          const off = part.map((q, k) => {
+            const a = part[Math.max(0, k - 1)], b = part[Math.min(part.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            const o = sides[half] * LINE_W / 4;
+            return [q[0] - (b[1] - a[1]) / l * o, q[1] + (b[0] - a[0]) / l * o];
+          });
+          el('path', { d: d(off), class: 'rgoo BUS', 'stroke-width': LINE_W / 2, style: 'stroke-linecap: butt' }, gGooFill);
+        }
+        if (pts.length < 2) continue;
+        // Its own tram-blue base, whatever line happens to be drawn on top on this road.
+        el('path', { d: d(pts), class: 'rline rbase TRAM', 'stroke-width': LINE_W }, gMix);
+        el('path', { d: twistPath(pts, LINE_W, ends), class: 'rtwist' }, gMix);
+      }
+
+
       for (const st of STATIONS) {
         const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
         const r = STOP_R * Math.min(1, sc);
@@ -1260,24 +1351,32 @@
         const pulse = (node, f) => node.animate(
           [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.13 }, { opacity: 0, offset: 0.42 }, { opacity: 0, offset: 1 }],
           { duration: FLOW.ms, iterations: Infinity, delay: -((((0.13 - f) % 1) + 1) % 1) * FLOW.ms });
-        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r * 2.1, class: `rstop-glow ${l.mode}`, opacity: 0, 'data-line': l.line }, gRing), l.f);
+        const reds = kind === 'MIX' ? stopHalves(x, y) : [];
+        const arc = (rr, [a0, a1], pie) => {
+          const p0 = [x + rr * Math.cos(a0), y + rr * Math.sin(a0)], p1 = [x + rr * Math.cos(a1), y + rr * Math.sin(a1)];
+          return (pie ? `M${x},${y}L` : 'M') + `${p0[0].toFixed(2)},${p0[1].toFixed(2)}A${rr},${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0].toFixed(2)},${p1[1].toFixed(2)}` + (pie ? 'Z' : '');
+        };
+        // At a shared stop each light keeps to its own half, the red half or the blue one, so a
+        // bus and a tram passing together never blend into purple.
+        const lit = (rr, l, cls, g) => pulse(reds.length
+          ? el('path', { d: arc(rr, l.mode === 'BUS' ? reds[0] : [reds[0][1], reds[0][0] + 2 * Math.PI], true), class: `${cls} ${l.mode}`, opacity: 0, 'data-line': l.line }, g)
+          : el('circle', { cx: x, cy: y, r: rr, class: `${cls} ${l.mode}`, opacity: 0, 'data-line': l.line }, g), l.f);
+        for (const l of lights) lit(r * 2.1, l, 'rstop-glow', gStopGlow);
         // The ring is a loop of the line itself: same width, same shading, and the same twist
         // where trams and buses both stop. It lies under the lines, so each line runs onto it.
         const loop = [];
         for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
         el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gRing);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: 'rring-lit', 'stroke-width': LINE_W * 0.7, opacity: 0, 'data-line': l.line }, gLit), l.f);
-        const reds = kind === 'MIX' ? stopHalves(x, y) : [];
-        const arc = (rr, [a0, a1], pie) => {
-          const p0 = [x + rr * Math.cos(a0), y + rr * Math.sin(a0)], p1 = [x + rr * Math.cos(a1), y + rr * Math.sin(a1)];
-          return (pie ? `M${x},${y}L` : 'M') + `${p0[0].toFixed(2)},${p0[1].toFixed(2)}A${rr},${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0].toFixed(2)},${p1[1].toFixed(2)}` + (pie ? 'Z' : '');
-        };
         for (const a of reds) el('path', { d: arc(r, a), class: 'rring-half', 'stroke-width': LINE_W }, gRing);
         tube(loop, null, kind === 'BUS' ? 'BUS' : 'TRAM');
         for (const g of [gGooFill, gGooEdge]) el('circle', { cx: x, cy: y, r, class: `rgoo-disc ${kind === 'BUS' ? 'BUS' : 'TRAM'}` }, g);
+        // The red half of a shared stop's ring melts in red, so a bus line joins it in its own colour.
+        for (const a of reds) el('path', { d: arc(r, a), class: 'rgoo BUS', 'stroke-width': LINE_W, style: 'stroke-linecap: butt' }, gGooFill);
         // Inside the ring: the background, a flash of colour as a pulse passes, and the solid dot.
         el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: 'rstop' }, gStop);
-        for (const l of lights) pulse(el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: `rstop-lit ${l.mode}`, opacity: 0, 'data-line': l.line }, gStop), l.f);
+        const gLits = lights.length ? el('g', { class: 'rstop-lits' }, gStop) : null;
+        for (const l of lights) lit(r - LINE_W / 2, l, 'rstop-lit', gLits);
         const rc = r - LINE_W / 2 - 2.5;
         el('circle', { cx: x, cy: y, r: rc, class: `rcore ${kind === 'MIX' ? 'TRAM' : kind}` }, gStop);
         for (const a of reds) el('path', { d: arc(rc, a, true), class: 'rcore BUS' }, gStop);
@@ -1343,10 +1442,42 @@
         ctx.scale(kl, kl);
         ctx.lineCap = ctx.lineJoin = 'round';
         for (const s of shapes) {
-          if (s.d) { ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.stroke(new Path2D(s.d)); }
+          if (s.d) { ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = s.cap; ctx.stroke(new Path2D(s.d)); }
           else { ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 2 * Math.PI); ctx.fill(); }
         }
         const px = ctx.getImageData(0, 0, wl, hl).data;
+        // Where two colours melt together, each point takes the colour of the nearest line, not a
+        // blur of both: a red and a blue line join with a clean edge instead of a purple smear.
+        // Every point learns its nearest solid pixel in two sweeps across the picture.
+        const near = new Int32Array(nl).fill(-1);
+        for (let q = 0; q < nl; q++) if (px[q * 4 + 3] >= 128) near[q] = q;
+        const sweep = (q, dq) => {
+          const o = near[q + dq];
+          if (o < 0) return;
+          const qx = q % wl, qy = (q / wl) | 0, ox = o % wl, oy = (o / wl) | 0;
+          const c = near[q];
+          if (c < 0 || (ox - qx) ** 2 + (oy - qy) ** 2 < (c % wl - qx) ** 2 + (((c / wl) | 0) - qy) ** 2) near[q] = o;
+        };
+        for (let y = 0; y < hl; y++) for (let x = 0; x < wl; x++) {
+          const q = y * wl + x;
+          if (x > 0) sweep(q, -1);
+          if (y > 0) { sweep(q, -wl); if (x > 0) sweep(q, -wl - 1); if (x < wl - 1) sweep(q, -wl + 1); }
+        }
+        for (let y = hl - 1; y >= 0; y--) for (let x = wl - 1; x >= 0; x--) {
+          const q = y * wl + x;
+          if (x < wl - 1) sweep(q, 1);
+          if (y < hl - 1) { sweep(q, wl); if (x < wl - 1) sweep(q, wl + 1); if (x > 0) sweep(q, wl - 1); }
+        }
+        for (let y = 0; y < hl; y++) for (let x = wl - 1; x >= 0; x--) {
+          const q = y * wl + x;
+          if (x < wl - 1) sweep(q, 1);
+          if (y > 0) { sweep(q, -wl); if (x < wl - 1) sweep(q, -wl + 1); if (x > 0) sweep(q, -wl - 1); }
+        }
+        const nc = new Float32Array(nl * 3);
+        for (let q = 0; q < nl; q++) {
+          const o = near[q] < 0 ? q : near[q];
+          nc[q * 3] = px[o * 4]; nc[q * 3 + 1] = px[o * 4 + 1]; nc[q * 3 + 2] = px[o * 4 + 2];
+        }
         // Premultiplied colour, so a blurred edge doesn't darken.
         const v = new Float32Array(nl * 4);
         for (let q = 0; q < nl * 4; q += 4) {
@@ -1387,9 +1518,10 @@
             if (o <= 0) continue;
             const p = y * w + x, q = p * 4, oc = Math.min(1, o);
             al[p] = oc;
-            f[q] = (v[a] * w00 + v[b] * w10 + v[c] * w01 + v[d] * w11) / aa;
-            f[q + 1] = (v[a + 1] * w00 + v[b + 1] * w10 + v[c + 1] * w01 + v[d + 1] * w11) / aa;
-            f[q + 2] = (v[a + 2] * w00 + v[b + 2] * w10 + v[c + 2] * w01 + v[d + 2] * w11) / aa;
+            const [a3, b3, c3, d3] = [a, b, c, d].map((i) => i / 4 * 3);
+            f[q] = nc[a3] * w00 + nc[b3] * w10 + nc[c3] * w01 + nc[d3] * w11;
+            f[q + 1] = nc[a3 + 1] * w00 + nc[b3 + 1] * w10 + nc[c3 + 1] * w01 + nc[d3 + 1] * w11;
+            f[q + 2] = nc[a3 + 2] * w00 + nc[b3 + 2] * w10 + nc[c3 + 2] * w01 + nc[d3 + 2] * w11;
             f[q + 3] = oc * 255;
           }
         }
@@ -1469,7 +1601,8 @@
         try {
           const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
           name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
-          cache = await caches.open('map-melt-v2');
+          cache = await caches.open('map-melt-v3');
+          caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v3').forEach((n) => caches.delete(n))).catch(() => {});
           const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
           if (a && b) {
             const fillPng = await a.blob();
@@ -1496,7 +1629,7 @@
       const shapes = [...gFill.children].map((c) => {
         const cs = getComputedStyle(c);
         return c.tagName === 'path'
-          ? { d: c.getAttribute('d'), c: cs.stroke, w: parseFloat(cs.strokeWidth) }
+          ? { d: c.getAttribute('d'), c: cs.stroke, w: parseFloat(cs.strokeWidth), cap: cs.strokeLinecap }
           : { x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r'), c: cs.fill };
       });
       const show = (g, href, fade) => {
