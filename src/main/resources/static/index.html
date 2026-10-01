@@ -6,8 +6,8 @@
   <title>Dorp Transit</title>
 
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#e4ebf3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Transit">
@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -36,18 +36,20 @@
       --extra:      #4f46e5;
       --extra-deep: #3730a3;
 
-      --bg:        #e4ebf3;
-      --surface:   #f9fbfd;
-      --border:    #d3deea;
+      /* Neutral greys: the line colours are the only colour on the page, so nothing competes
+         with them. A tinted (blue-grey) page made everything look washed out. */
+      --bg:        #f3f4f6;
+      --surface:   #ffffff;
+      --border:    #e4e6eb;
       /* Buttons are a soft tint of the page rather than white boxes with an outline. */
-      --chip:      rgba(11, 29, 46, 0.07);
-      --text:      #0b1d2e;
-      --text-soft: #4a6a85;
-      --text-mute: #8ba9c2;
-      --rail:      #c9dcec;
-      --lake:      #d3e1ef;
-      --lake-text: #6f8fae;
-      --shadow:    0 1px 2px rgba(13,45,80,0.06), 0 8px 28px rgba(13,45,80,0.10);
+      --chip:      rgba(17, 20, 24, 0.06);
+      --text:      #111418;
+      --text-soft: #5c636e;
+      --text-mute: #99a0aa;
+      --rail:      #d9dde3;
+      --lake:      #dde8f3;
+      --lake-text: #7890a8;
+      --shadow:    0 1px 2px rgba(16,24,40,0.04), 0 2px 10px rgba(16,24,40,0.05);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -61,24 +63,24 @@
         --extra:      #6366f1;
         --extra-deep: #4338ca;
 
-        --bg:        #0b1220;
-        --surface:   #151f30;
-        --border:    #26374f;
-        --chip:      rgba(234, 242, 251, 0.08);
-        --text:      #eaf2fb;
-        --text-soft: #9fb6cf;
-        --text-mute: #6b8299;
-        --rail:      #2b3d56;
-        --lake:      #13213a;
-        --lake-text: #4f6a8a;
-        --shadow:    0 1px 2px rgba(0,0,0,0.4), 0 8px 28px rgba(0,0,0,0.35);
+        --bg:        #0e1013;
+        --surface:   #1a1d22;
+        --border:    #2a2e35;
+        --chip:      rgba(255, 255, 255, 0.07);
+        --text:      #f2f4f7;
+        --text-soft: #a3aab5;
+        --text-mute: #6d747f;
+        --rail:      #2c3139;
+        --lake:      #142235;
+        --lake-text: #4f6984;
+        --shadow:    0 1px 2px rgba(0,0,0,0.3);
       }
     }
 
     html, body { height: 100%; }
 
     body {
-      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
@@ -135,18 +137,19 @@
     }
 
     .bar h1 {
-      font-size: 0.95rem;
-      font-weight: 800;
-      letter-spacing: -0.01em;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       flex: 1;
       min-width: 0;
     }
 
     .bar .sub {
       display: block;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--text-mute);
+      font-size: 0.76rem;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--text-soft);
       margin-top: 0.1rem;
       white-space: nowrap;
       overflow: hidden;
@@ -158,11 +161,11 @@
       width: 40px; height: 40px;
       display: flex; align-items: center; justify-content: center;
       border: none;
-      border-radius: 12px;
+      border-radius: 50%;
       background: var(--chip);
       color: var(--text);
       font-size: 1.1rem;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
     }
 
@@ -171,7 +174,7 @@
 
     .clock {
       display: flex; align-items: center; gap: 0.4rem;
-      font-size: 0.95rem; font-weight: 700;
+      font-size: 0.95rem; font-weight: 600;
       font-variant-numeric: tabular-nums;
       flex: none;
     }
@@ -217,7 +220,7 @@
     .rbadge { cursor: pointer; transition: opacity 0.15s; }
     .rbadge rect { stroke: var(--bg); stroke-width: 2.5px; }
     .rbadge text {
-      fill: #fff; font-size: 13px; font-weight: 800;
+      fill: #fff; font-size: 13px; font-weight: 700;
       text-anchor: middle; dominant-baseline: central; pointer-events: none;
     }
     .rbadge:focus { outline: none; }
@@ -229,7 +232,7 @@
     .rlake { fill: var(--lake); }
     .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
     .rlabel {
-      fill: var(--text); font-size: 12px; font-weight: 600;
+      fill: var(--text); font-size: 12px; font-weight: 500;
       paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round;
       pointer-events: none;
     }
@@ -249,30 +252,48 @@
       transition: opacity 0.28s ease, transform 0.28s ease;
     }
 
+    /* The direction is a two-option switch: both directions are always in view, and the
+       white thumb slides to the one shown. Tapping anywhere on it flips. */
     .dirpill {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       width: 100%;
-      margin-bottom: 0.7rem;
-      padding: 0.6rem 0.85rem;
+      margin-bottom: 0.75rem;
+      padding: 3px;
       border: none;
-      border-radius: 14px;
-      color: #fff;
+      border-radius: 12px;
+      background: var(--chip);
       font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 800;
       cursor: pointer;
-      box-shadow: var(--shadow);
-      /* Colour morphs between the two directions; a light press-in on tap. */
-      transition: background-color 0.4s ease, transform 0.12s ease;
     }
-    .dirpill:active { transform: scale(0.985); }
-
-    .dirpill.to   { background: var(--to); }
-    .dirpill.away { background: var(--away); }
-    .dirpill.extra { background: var(--extra); }
     .dirpill[hidden] { display: none; }
+    .dirpill .seg {
+      position: relative;
+      z-index: 1;
+      padding: 0.55rem 0.5rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.25s ease;
+    }
+    .dirpill .seg.on { color: var(--text); }
+    .dirpill .thumb {
+      position: absolute;
+      top: 3px; bottom: 3px; left: 3px;
+      width: calc(50% - 3px);
+      border-radius: 9px;
+      background: var(--surface);
+      box-shadow: 0 1px 3px rgba(16,24,40,0.12), 0 1px 1px rgba(16,24,40,0.04);
+      transition: transform 0.32s cubic-bezier(0.3, 1.2, 0.5, 1);
+    }
+    .dirpill.right .thumb { transform: translateX(100%); }
+    @media (prefers-color-scheme: dark) {
+      .dirpill .thumb { background: #3a3f47; box-shadow: none; }
+    }
 
     /* Static caption shown instead of the toggle pill for a trip with no return trip to flip
        to (Molendijk). Non-interactive; sits in the pill's place. */
@@ -282,43 +303,31 @@
       justify-content: center;
       gap: 0.4rem;
       width: 100%;
-      margin-bottom: 0.7rem;
+      margin-bottom: 0.75rem;
       padding: 0.6rem 0.85rem;
       border: none;
-      border-radius: 14px;
+      border-radius: 12px;
       background: var(--chip);
       color: var(--text-soft);
-      font-size: 0.85rem;
-      font-weight: 700;
+      font-size: 0.88rem;
+      font-weight: 600;
     }
     .dirnote[hidden] { display: none; }
-    .dirpill .swapicon {
-      margin-left: auto;
-      font-size: 1rem;
-      opacity: 0.85;
-      display: inline-flex;
-      /* A little overshoot so the half-turn on each swap feels springy. */
-      transition: transform 0.5s cubic-bezier(0.34, 1.45, 0.5, 1);
-      will-change: transform;
-    }
-    /* The label cross-fades to its new direction rather than hard-cutting. */
-    #dirpill-txt { display: inline-block; transition: opacity 0.18s ease, transform 0.18s ease; }
-    .dirpill.swapping #dirpill-txt { opacity: 0; transform: translateY(-5px); }
-
     /* Which lines the board shows. Opening a line from the map shows just that line; "Alle"
        widens it back to every line on the trip, so you can take whichever leaves first. */
-    .linechips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
+    .linechips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
     .linechip {
-      min-width: 44px;
-      height: 32px;
-      padding: 0 0.7rem;
+      min-width: 46px;
+      height: 34px;
+      padding: 0 0.85rem;
       border: none;
-      border-radius: 10px;
+      border-radius: 999px;
       background: var(--chip);
       color: var(--text-soft);
       font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 800;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: background-color 0.2s ease, color 0.2s ease;
       cursor: pointer;
     }
     .linechip.on { color: #fff; background: var(--livery, var(--text)); }
@@ -334,17 +343,17 @@
       align-items: center;
       gap: 0.75rem;
       width: 100%;
-      min-height: 68px;
-      padding: 0.7rem 0.85rem;
+      min-height: 72px;
+      padding: 0.8rem 1rem 0.8rem 0.85rem;
       border: none;
-      border-radius: 14px;
+      border-radius: 18px;
       background: var(--surface);
       box-shadow: var(--shadow);
       font-family: inherit;
       text-align: left;
       color: inherit;
       cursor: default;
-      border-left: 5px solid var(--livery, var(--bus-blue));
+      transition: transform 0.12s ease;
     }
 
     .dep.tappable { cursor: pointer; }
@@ -355,13 +364,15 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 48px;
-      height: 38px;
-      border-radius: 9px;
+      min-width: 46px;
+      height: 46px;
+      padding: 0 0.4rem;
+      border-radius: 14px;
       background: var(--livery, var(--bus-blue));
       color: #fff;
-      font-size: 1rem;
-      font-weight: 800;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
     }
 
@@ -371,8 +382,9 @@
       display: flex;
       align-items: center;
       gap: 0.35rem;
-      font-size: 0.98rem;
-      font-weight: 700;
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
       line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
@@ -389,21 +401,21 @@
       flex: none;
       margin-left: auto; /* park the chips in a tidy right-hand column */
       font-size: 0.72rem;
-      font-weight: 800;
+      font-weight: 600;
       line-height: 1;
       letter-spacing: 0.01em;
-      padding: 0.16rem 0.42rem;
+      padding: 0.22rem 0.45rem;
       border-radius: 6px;
-      color: var(--livery, var(--bus-blue));
-      border: 1.5px solid var(--livery, var(--bus-blue));
+      color: var(--text-soft);
+      background: var(--chip);
       white-space: nowrap;
     }
 
     .dep-sub {
       display: block;
-      margin-top: 0.15rem;
-      font-size: 0.76rem;
-      font-weight: 600;
+      margin-top: 0.2rem;
+      font-size: 0.8rem;
+      font-weight: 500;
       color: var(--text-soft);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -411,12 +423,24 @@
       text-overflow: ellipsis;
     }
 
+    /* The vehicle's own destination sign, so you can spot it at the stop. */
+    .dep-dest {
+      display: block;
+      margin-top: 0.1rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     /* Where to get off, on trips whose target stops are far enough apart that it matters:
        a tram 4 from Lindelaan turns off at Markt, a 5 goes on to Dorpsplein Oost. */
-    .dep-sub.alight { color: var(--text); font-weight: 700; }
+    .dep-sub.alight { color: var(--text); font-weight: 600; }
 
-    .dep-sub .late { color: var(--bus-red); font-weight: 700; }
-    .dep-sub .ride { color: var(--text); }
+    .dep-sub .late { color: var(--bus-red); font-weight: 600; }
+    .dep-sub .ride { color: var(--text); font-weight: 600; }
     .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
 
     /* Live-location ETA: its own labelled line under the schedule, so it reads as a distinct,
@@ -458,15 +482,13 @@
       min-width: 58px;
     }
 
-    .cnt .n { display: block; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.04em; }
+    .cnt .n { display: block; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.04em; }
     .cnt .u {
       display: block;
-      margin-top: 0.15rem;
-      font-size: 0.58rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      opacity: 0.75;
+      margin-top: 0.2rem;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-soft);
     }
 
     .cnt.soon { color: var(--away); }
@@ -476,7 +498,7 @@
     .cnt.gone .n { font-size: 1.15rem; }
     /* Far-out departures show a clock time (HH:MM), rendered smaller than the big
        minute count so it reads as a time, not a giant number. */
-    .cnt .n.clock { font-size: 1.15rem; font-weight: 700; opacity: 0.92; }
+    .cnt .n.clock { font-size: 1.15rem; font-weight: 600; }
 
     .empty {
       padding: 2.5rem 1rem;
@@ -492,8 +514,8 @@
     .status {
       margin-top: 0.8rem;
       text-align: center;
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: 0.74rem;
+      font-weight: 500;
       color: var(--text-mute);
       min-height: 1rem;
     }
@@ -574,7 +596,7 @@
     }
 
     .leaflet-popup-content {
-      font-family: 'Outfit', sans-serif;
+      font-family: 'Inter', sans-serif;
       font-size: 0.85rem;
       text-align: center;
       margin: 0.7rem 0.9rem;
@@ -585,7 +607,7 @@
       border: 1.5px solid var(--text-soft) !important;
       border-radius: 6px !important;
       color: var(--text) !important;
-      font-family: 'Outfit', sans-serif !important;
+      font-family: 'Inter', sans-serif !important;
       font-size: 10px !important;
       font-weight: 700 !important;
       padding: 2px 6px !important;
@@ -630,9 +652,8 @@
     <div id="board-body">
     <div id="ptr"><span class="spinner"></span></div>
     <div id="board-scroll">
-      <button class="dirpill to" id="dirpill">
-        <span id="dirpill-txt"></span>
-        <span class="swapicon">⇄</span>
+      <button class="dirpill" id="dirpill" aria-label="Andere richting">
+        <span class="thumb"></span><span class="seg" id="seg-a"></span><span class="seg" id="seg-b"></span>
       </button>
       <div class="dirnote" id="dirnote" hidden></div>
       <div class="linechips" id="linechips"></div>
@@ -695,7 +716,6 @@
     const tripById = (id) => state.trips.find((t) => t.id === id);
     // Each trip keeps one colour on its board pill: the first two are each other's return
     // trip, so they reuse the old towards/away pair.
-    const tripTone = (t) => ['to', 'away'][state.trips.indexOf(t)] || 'extra';
 
     function tickClock() {
       const t = hhmm(new Date());
@@ -1122,9 +1142,13 @@
       pill.hidden = !t.pair;
       $('dirnote').hidden = !!t.pair;
       if (t.pair) {
-        pill.classList.remove('to', 'away', 'extra');
-        pill.classList.add(tripTone(t));
-        $('dirpill-txt').textContent = t.name;
+        // The two directions keep fixed sides (in the order the server lists them); the
+        // thumb sits under the one shown.
+        const other = tripById(t.pair);
+        const [a, b] = other && state.trips.indexOf(other) < state.trips.indexOf(t) ? [other, t] : [t, other];
+        $('seg-a').textContent = a.name;
+        $('seg-b').textContent = b ? b.name : '';
+        paintSwitch(t === b);
       } else {
         $('dirnote').textContent = `${names(t.from).join(' · ')} → ${names(t.to).join(' · ')}`;
       }
@@ -1163,20 +1187,23 @@
     // The departures the board shows: all of them, or just the chosen line's.
     const shownDeps = () => state.line ? state.deps.filter((d) => d.lineNumber === state.line) : state.deps;
 
-    let swapSpin = 0;
+    function paintSwitch(right) {
+      $('dirpill').classList.toggle('right', right);
+      $('seg-a').classList.toggle('on', !right);
+      $('seg-b').classList.toggle('on', right);
+    }
+
+    let swapping = false;
     $('dirpill').addEventListener('click', () => {
-      const pill = $('dirpill');
-      if (!state.trip?.pair) return;
-      if (pill.classList.contains('swapping')) return;   // ignore taps mid-swap
-      swapSpin += 180;
-      pill.querySelector('.swapicon').style.transform = `rotate(${swapSpin}deg)`;
-      pill.classList.add('swapping');           // fade the label out
+      if (!state.trip?.pair || swapping) return;   // ignore taps mid-swap
+      swapping = true;
+      paintSwitch(!$('dirpill').classList.contains('right'));   // slide the thumb right away
       $('list').classList.add('reloading');     // dim the old board
-      // Flip once the label has faded, so its text change is unseen; render() clears .reloading
-      // when the new board arrives (fallback clears it if the fetch stalls).
+      // Load the other direction once the thumb has moved; render() clears .reloading when the
+      // new board arrives (fallback clears it if the fetch stalls).
       setTimeout(() => {
         openTrip(state.trip.pair, true);
-        pill.classList.remove('swapping');
+        swapping = false;
       }, 190);
       setTimeout(() => $('list').classList.remove('reloading'), 1600);
     });
@@ -1219,6 +1246,13 @@
         + `</span>`;
     }
 
+    // "23:58" + 6 → "00:04".
+    function addMinutes(hhmm, n) {
+      const [h, m] = hhmm.split(':').map(Number);
+      const t = ((h * 60 + m + n) % 1440 + 1440) % 1440;
+      return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    }
+
     function depHtml(d) {
       const m = minsLeft(d);
       const live = state.liveTrips.has(d.journeyId);
@@ -1226,7 +1260,7 @@
       const colour = liveryColor(d.mode);
 
       const when = late
-        ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)} +${d.delayMinutes}</span>`
+        ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)}</span>`
         : esc(d.scheduledTime);
 
       // The stop you board at leads; the vehicle's own headsign is secondary — it only
@@ -1242,10 +1276,13 @@
       // on rows with a live bus — the only rows it can apply to. Until the model is trained it is
       // null and reads "N/A". It's a distinct, labelled line so it never crowds the countdown.
       const etaHtml = live ? etaLine(d.etaMinutes) : '';
-      // How long the ride takes, boarding stop to the stop you get off, from the timetable. Put
-      // before the headsign so a long destination name truncates instead of hiding it.
-      const ride = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0
-        ? ` · <span class="ride">rit ${d.rideMinutes} min</span>` : '';
+      // When you'd get there, and how long the ride takes (boarding stop to the stop you get
+      // off, from the timetable). A late vehicle arrives late too, so count from the live time.
+      const hasRide = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0;
+      const trip = hasRide
+        ? `${when} → ${esc(addMinutes(late ? d.expectedTime : d.scheduledTime, d.rideMinutes))}`
+          + ` · <span class="ride">rit ${d.rideMinutes} min</span>`
+        : when;
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
@@ -1255,7 +1292,8 @@
               ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
               ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
-            <span class="dep-sub">${when}${ride} · ${esc(d.destination)}</span>
+            <span class="dep-dest">${esc(d.destination)}</span>
+            <span class="dep-sub">${trip}</span>
             ${state.trip?.showAlight && d.alightName
               ? `<span class="dep-sub alight">Uitstappen: ${esc(d.alightName)}</span>` : ''}
             ${etaHtml}
@@ -1486,7 +1524,7 @@
             <div style="width:${size}px;height:${size}px;border-radius:50%;background:${colour};color:#fff;
               display:flex;align-items:center;justify-content:center;font-weight:800;
               font-size:${dim ? 10 : 12}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
-              font-family:'Outfit',sans-serif">
+              font-family:'Inter',sans-serif">
               <span style="display:inline-block;transform:rotate(${-rot}deg)">${esc(line)}</span>
             </div>
           </div>`,
