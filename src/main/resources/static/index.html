@@ -217,8 +217,8 @@
     .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
     /* Shading that makes the twisted stretch look like a round cable. */
     .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
-    .rgoo.TRAM { stroke: var(--bus-blue); }  .rgoo-disc.TRAM { fill: var(--bus-blue); }
-    .rgoo.BUS  { stroke: var(--bus-red); }   .rgoo-disc.BUS  { fill: var(--bus-red); }
+    .rgoo.TRAM { stroke: var(--bus-blue); }
+    .rgoo.BUS  { stroke: var(--bus-red); }
     .rgoo-layer { pointer-events: none; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
@@ -1116,9 +1116,9 @@
       const gFlow = { outer: el('g', { class: 'rflow outer' }, svg), inner: el('g', { class: 'rflow inner' }, svg) };
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
-      const gRing = el('g', {}, svg);   // stop rings sit under the lines, so a line runs into its ring
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
+      const gRing = el('g', {}, svg);   // stop rings sit on the lines, so a line simply ends at its ring
       const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
@@ -1362,17 +1362,14 @@
           ? el('path', { d: arc(rr, l.mode === 'BUS' ? reds[0] : [reds[0][1], reds[0][0] + 2 * Math.PI], true), class: `${cls} ${l.mode}`, opacity: 0, 'data-line': l.line }, g)
           : el('circle', { cx: x, cy: y, r: rr, class: `${cls} ${l.mode}`, opacity: 0, 'data-line': l.line }, g), l.f);
         for (const l of lights) lit(r * 2.1, l, 'rstop-glow', gStopGlow);
-        // The ring is a loop of the line itself: same width, same shading, and the same twist
-        // where trams and buses both stop. It lies under the lines, so each line runs onto it.
+        // The ring is a loop of the line itself: same width and colour. It lies on top of the
+        // lines and is not melted into them, so a line meets it with a clean edge instead of
+        // swelling into it.
         const loop = [];
         for (let k = 0; k <= 72; k++) loop.push([x + r * Math.cos(k * Math.PI / 36), y + r * Math.sin(k * Math.PI / 36)]);
         el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gRing);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: 'rring-lit', 'stroke-width': LINE_W * 0.7, opacity: 0, 'data-line': l.line }, gLit), l.f);
         for (const a of reds) el('path', { d: arc(r, a), class: 'rring-half', 'stroke-width': LINE_W }, gRing);
-        tube(loop, null, kind === 'BUS' ? 'BUS' : 'TRAM');
-        for (const g of [gGooFill, gGooEdge]) el('circle', { cx: x, cy: y, r, class: `rgoo-disc ${kind === 'BUS' ? 'BUS' : 'TRAM'}` }, g);
-        // The red half of a shared stop's ring melts in red, so a bus line joins it in its own colour.
-        for (const a of reds) el('path', { d: arc(r, a), class: 'rgoo BUS', 'stroke-width': LINE_W, style: 'stroke-linecap: butt' }, gGooFill);
         // Inside the ring: the background, a flash of colour as a pulse passes, and the solid dot.
         el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: 'rstop' }, gStop);
         const gLits = lights.length ? el('g', { class: 'rstop-lits' }, gStop) : null;
@@ -1434,7 +1431,7 @@
       };
       onmessage = async ({ data }) => {
         if (data.kind === 'here') return hereLit(data);
-        const { id, shapes, holes, W, H, k, goo, tube, shadow, shine } = data;
+        const { id, shapes, W, H, k, goo, tube, shadow, shine } = data;
         const w = Math.round(W * k), h = Math.round(H * k), n = w * h;
         // The blur is smooth, so it is worked out at half the size and read back in between.
         const S = 2, kl = k / S, wl = Math.ceil(w / S) + 1, hl = Math.ceil(h / S) + 1, nl = wl * hl;
@@ -1525,17 +1522,10 @@
             f[q + 3] = oc * 255;
           }
         }
-        // The light. The melted shape is lit as ONE surface, so a join or a ring is shaded exactly
-        // like the lines running into it: no highlight stripes crossing each other. Its height is
-        // a rounded tube, worked out from how far each point is from the shape's edge (the inside
-        // of a stop counts as outside, so a ring is a tube too), and an overhead light from the
-        // upper left gives each tube its shadowed side and its shine.
-        for (const c of holes) {
-          const R2 = (c.r * k) ** 2, cx = c.x * k, cy = c.y * k;
-          for (let y = Math.max(0, Math.floor(cy - c.r * k)); y <= Math.min(h - 1, Math.ceil(cy + c.r * k)); y++)
-            for (let x = Math.max(0, Math.floor(cx - c.r * k)); x <= Math.min(w - 1, Math.ceil(cx + c.r * k)); x++)
-              if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 < R2) al[y * w + x] = -al[y * w + x];   // negative: a hole
-        }
+        // The light. The melted shape is lit as ONE surface, so a join is shaded exactly like the
+        // lines running into it: no highlight stripes crossing each other. Its height is a rounded
+        // tube, worked out from how far each point is from the shape's edge, and an overhead light
+        // from the upper left gives each tube its shadowed side and its shine.
         // Distance to the edge: the exact squared distance, in columns then rows (Felzenszwalb).
         const D = new Float32Array(n);
         for (let p = 0; p < n; p++) D[p] = al[p] >= 0.5 ? 1e20 : 0;
@@ -1601,8 +1591,8 @@
         try {
           const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
           name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
-          cache = await caches.open('map-melt-v4');
-          caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v4').forEach((n) => caches.delete(n))).catch(() => {});
+          cache = await caches.open('map-melt-v5');
+          caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v5').forEach((n) => caches.delete(n))).catch(() => {});
           const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
           if (a && b) {
             const fillPng = await a.blob();
@@ -1641,9 +1631,8 @@
         g.replaceChildren(pic);
       };
       if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return; }
-      const holes = [...svg.querySelectorAll('.rstop')].map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') }));
       meltPictures({
-        shapes, holes, W, H, k, goo: GOO, tube: LINE_W / 2,
+        shapes, W, H, k, goo: GOO, tube: LINE_W / 2,
         shadow: { k: 0.22, max: 0.14 }, shine: { k: 0.12, power: 6, max: 0.1 },
       }).then((p) => {
         if (!svg.isConnected) return;
