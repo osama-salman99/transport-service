@@ -258,23 +258,22 @@
     @keyframes rfadein { from { opacity: 0; } }
 
     /* The glow flowing along each line toward where a tap would take you. */
-    .rglow { fill: none; stroke-linecap: round; pointer-events: none; transition: opacity 0.15s; }
-    .rglow.TRAM { stroke: var(--bus-blue); }
-    .rglow.BUS  { stroke: var(--bus-red); }
-    /* Each glow is solid inside a see-through group, so where a red and a blue glow cross, the
-       one on top shows instead of the two mixing into purple. */
-    .rflow.outer { opacity: 0.12; }
-    .rflow.inner { opacity: 0.22; }
-    #homemap .rglow.dim { opacity: 0; }
+    .rpulses { pointer-events: none; transition: opacity 0.15s; }
+    .pulse-TRAM stop { stop-color: var(--bus-blue); }
+    .pulse-BUS stop  { stop-color: var(--bus-red); }
+    .pulse-glint stop { stop-color: #fff; }
+    /* Each glow is solid in its middle inside a see-through group, so where a red and a blue
+       glow cross, the one on top shows instead of the two mixing into purple. */
+    .rflow { opacity: 0.5; }
+    .rlit-glints { opacity: 0.62; }
+    #homemap .rpulses.dim { opacity: 0; }
 
     /* You are here: a large green glow behind the lines. */
     .rhere { pointer-events: none; }
     .rhere-stop { stop-color: #22c55e; }
-    /* Light falling on the lines: the moving glow, a stop's pulse, and the green of where you are. */
-    .rlit { fill: none; stroke: #fff; stroke-linecap: round; opacity: 0.034; pointer-events: none; transition: opacity 0.15s; }
+    /* Light falling on the lines: the moving pulse's glint, a stop's pulse, and the green of where you are. */
     .rring-lit { fill: none; stroke: #fff; stroke-opacity: 0.3; pointer-events: none; }
     .rhere-lit { mix-blend-mode: screen; pointer-events: none; opacity: 0.85; }
-    #homemap .rlit.dim { opacity: 0; }
     #homemap .rring-lit.dim { visibility: hidden; }
     #homemap .pressing .rhere-lit { opacity: 0; }
 
@@ -1157,13 +1156,14 @@
         }
         el('circle', { cx: x, cy: y, r: 90, fill: 'url(#hereglow)', class: 'rhere', 'aria-label': 'Jouw locatie' }, svg);
       }
-      const gFlow = { outer: el('g', { class: 'rflow outer' }, svg), inner: el('g', { class: 'rflow inner' }, svg) };
+      const gFlow = el('g', { class: 'rflow' }, svg);
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
       const gRing = el('g', {}, svg);   // stop rings sit on the lines, so a line simply ends at its ring
       const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
+      const gGlints = el('g', { class: 'rlit-glints' }, gLit);
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
 
@@ -1240,27 +1240,42 @@
           if (!list.some((x) => x.mode === modeOf(r.line) && Math.abs(x.f - f) < 0.03)) list.push({ f, mode: modeOf(r.line), line: r.line });
           passes.set(st.code, list);
         }
-        for (const [cls, w] of [['outer', LINE_W * 3.2], ['inner', LINE_W * 2]]) {
-          const path = el('path', {
-            d: d(flow.line), class: `rglow ${cls} ${modeOf(r.line)}`, 'stroke-width': w,
-            'stroke-dasharray': `${FLOW.dash} ${FLOW.gap}`, 'stroke-dashoffset': -o, 'data-line': r.line,
-          }, gFlow[cls]);
-          if (!still) path.animate([{ strokeDashoffset: -o }, { strokeDashoffset: -o - period }],
-            { duration: FLOW.ms, iterations: Infinity });
-        }
-        // The glow lights up the line it runs along: a soft patch of light on the line, brightest
-        // in the middle, built from ten faint strokes, each shorter, centred on the glow.
-        if (!still) {
-          for (let i = 0; i < 10; i++) {
-            const len = 34 - i * 3.4, off = -o - (FLOW.dash - len) / 2;
-            el('path', {
-              d: d(flow.line), class: 'rlit', 'stroke-width': LINE_W * 0.62,
-              'stroke-dasharray': `${len} ${period - len}`, 'stroke-dashoffset': off, 'data-line': r.line,
-            }, gLit).animate([{ strokeDashoffset: off }, { strokeDashoffset: off - period }],
-              { duration: FLOW.ms, iterations: Infinity });
+        // Each pulse is a soft light carried along the line: a haze of the line's colour round it,
+        // and a brighter patch on the line itself. Both fade smoothly from the middle out, like
+        // light, instead of being bands with edges. One shape per pulse does the whole line: it
+        // runs from start to end (fading in and out there) and waits its turn to go again.
+        const mode = modeOf(r.line);
+        let L = 0;
+        for (let i = 1; i < flow.line.length; i++) L += Math.hypot(flow.line[i][0] - flow.line[i - 1][0], flow.line[i][1] - flow.line[i - 1][1]);
+        const M = Math.ceil(L / period) + 1, lap = M * period, ends = Math.min(0.5, 24 / L);
+        const run = L / lap, path = d(flow.line);
+        const gHalo = el('g', { class: 'rpulses', 'data-line': r.line }, gFlow);
+        const gGlint = el('g', { class: 'rpulses', 'data-line': r.line }, gGlints);
+        for (let j = 0; j < M; j++) {
+          const begin = `${(-(((o + FLOW.dash / 2 + j * period) % lap) / period) * FLOW.ms / 1000).toFixed(3)}s`;
+          const timing = { dur: `${(M * FLOW.ms / 1000).toFixed(3)}s`, begin, repeatCount: 'indefinite' };
+          for (const [g, shape] of [
+            [gHalo, { rx: 30, ry: LINE_W * 2.1, fill: `url(#pulse-${mode})` }],
+            [gGlint, { rx: 20, ry: LINE_W * 0.8, fill: 'url(#pulse-glint)' }],
+          ]) {
+            const blob = el('ellipse', { cx: 0, cy: 0, ...shape }, g);
+            el('animateMotion', { path, rotate: 'auto', calcMode: 'linear', keyPoints: '0;1;1', keyTimes: `0;${run.toFixed(4)};1`, ...timing }, blob);
+            el('animate', {
+              attributeName: 'opacity', values: '0;1;1;0;0', calcMode: 'linear',
+              keyTimes: `0;${(run * ends).toFixed(4)};${(run * (1 - ends)).toFixed(4)};${run.toFixed(4)};1`, ...timing,
+            }, blob);
           }
         }
       }
+      {
+        // The pulses' fall-off: a bell curve, so they have no edge anywhere.
+        const defs = el('defs', {}, svg);
+        for (const id of ['pulse-TRAM', 'pulse-BUS', 'pulse-glint']) {
+          const g = el('radialGradient', { id, class: id }, defs);
+          for (let i = 0; i <= 8; i++) el('stop', { offset: i / 8, 'stop-opacity': i === 8 ? 0 : Math.exp(-4.6 * (i / 8) ** 2).toFixed(3) }, g);
+        }
+      }
+      if (still) svg.pauseAnimations();
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
       const busShapes = ROUTES.filter((r) => modeOf(r.line) === 'BUS').map((r) => shapes[r.line]);
