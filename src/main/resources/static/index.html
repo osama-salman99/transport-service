@@ -847,7 +847,7 @@
       state.line = null;
       resetMap();
       show('home');
-      drawHomeMap();   // a position found while on the board shows up now
+      if (mapDirty) redrawMap();   // something that changed while the map was hidden shows up now
     }
 
     // ── 1. Route map ─────────────────────────────────────────────────────────
@@ -1095,9 +1095,11 @@
     }
 
     function drawHomeMap() {
+      clearTimeout(mapDrawSoon);
       const box = $('homemap');
       const W = box.clientWidth, H = box.clientHeight;
-      if (!W || !H) return;
+      if (!W || !H) { mapDirty = true; return; }   // hidden: draw it when it shows
+      mapDirty = false;
 
       // Uniform scale, so the 45° bends stay 45°; the frame sits centred inside the fades.
       const pad = { x: 30, t: 20, b: 34 };
@@ -1439,7 +1441,27 @@
       }
 
       box.replaceChildren(svg);
-      bakeMelt(svg, gGooFill, gGooEdge, W, H, hereAt && { at: hereAt, g: gHereLit });
+      const lightAt = bakeMelt(svg, gGooFill, gGooEdge, W, H, hereAt && { at: hereAt, g: gHereLit });
+      mapDrawn = { W, H };
+      // A new position just moves the glow and its light, instead of building the map again.
+      moveHere = hereAt && ((to) => {
+        const at = px(to), glow = svg.querySelector('.rhere');
+        if (!svg.isConnected || !glow) return false;
+        glow.setAttribute('cx', at[0]); glow.setAttribute('cy', at[1]);
+        lightAt(at);
+        return true;
+      });
+    }
+
+    // Building the map again costs a phone a noticeable moment, and start-up alone asked for it
+    // four times in a third of a second (the size, the stops, the position, a 1px change). After
+    // the first draw, every reason to draw again is gathered into one draw a moment later, and
+    // a size it already has is not a reason.
+    let mapDrawn = null, mapDrawSoon = 0, moveHere = null, mapDirty = false;
+    function redrawMap() {
+      if (!mapDrawn) return drawHomeMap();
+      clearTimeout(mapDrawSoon);
+      mapDrawSoon = setTimeout(drawHomeMap, 120);
     }
 
     // The melted lines are blurred and sharpened again ("gooey"), which costs seconds on a phone
@@ -1678,6 +1700,7 @@
       return made;
     }
 
+    // Returns a function that moves the light round where you are to a new spot.
     function bakeMelt(svg, gFill, gEdge, W, H, here) {
       const NS = 'http://www.w3.org/2000/svg';
       const k = Math.min(1.5 * Math.min(3, devicePixelRatio || 1), Math.sqrt(5e6 / (W * H)));
@@ -1696,23 +1719,29 @@
         g.classList.toggle('rfadein', fade);
         g.replaceChildren(pic);
       };
-      if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return; }
-      meltPictures({
+      if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return () => {}; }
+      const pics = meltPictures({
         shapes, W, H, k, goo: GOO, tube: LINE_W / 2,
         shadow: { k: 0.1, max: 0.06 }, shine: { k: 0, power: 6, max: 0 },   // matte: soft shading, no shine
         // As a CSS drop-shadow on the lines this cost 15 ms a frame, so the worker draws it into
         // their picture once instead. The stop rings have a shaded circle of the same look.
         lift: matchMedia('(prefers-color-scheme: dark)').matches ? null : [[1, 2, 0.1], [3, 8, 0.05]],
-      }).then((p) => {
+      });
+      pics.then((p) => {
         if (!svg.isConnected) return;
         show(gFill, p.lift || p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
-        if (!here) return;
+      }, () => { if (svg.isConnected) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); } });
+      let asked = 0;
+      const lightAt = (at) => pics.then((p) => {
+        const mine = ++asked;
         const stops = [...svg.querySelectorAll('#hereglow stop')].map((s) => [+s.getAttribute('offset'), +s.getAttribute('stop-opacity')]);
         const colour = getComputedStyle(svg.querySelector('#hereglow stop')).stopColor.match(/\d+/g).slice(0, 3).map(Number);
-        askMelter({ kind: 'here', fill: p.fillPng, W, H, k, at: here.at, R: 90, colour, stops }).then((r) => {
-          if (svg.isConnected) show(here.g, URL.createObjectURL(r.lit), true);
-        }, () => {});
-      }, () => { if (svg.isConnected) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); } });
+        return askMelter({ kind: 'here', fill: p.fillPng, W, H, k, at, R: 90, colour, stops }).then((r) => {
+          if (svg.isConnected && mine === asked) show(here.g, URL.createObjectURL(r.lit), !here.g.firstChild);
+        });
+      }).catch(() => {});
+      if (here) lightAt(here.at);
+      return lightAt;
     }
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
@@ -1733,9 +1762,11 @@
         const l = lineAt(e);
         if (l) { e.preventDefault(); openLine(l); }
       });
-      new ResizeObserver(() => drawHomeMap()).observe(box);
+      new ResizeObserver(() => {
+        if (box.clientWidth !== mapDrawn?.W || box.clientHeight !== mapDrawn?.H) redrawMap();
+      }).observe(box);
       // The pictures hold the theme's colours, so a theme switch draws the map again.
-      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawHomeMap());
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redrawMap());
     }
 
     // ── Where you are ──
@@ -1859,7 +1890,10 @@
       hereWatch = navigator.geolocation.watchPosition((pos) => {
         here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
         const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
-        if (moved) { hereDrawn = here; drawHomeMap(); }
+        if (!moved) return;
+        hereDrawn = here;
+        const spot = hereOnMap();
+        if (!(spot && moveHere?.(spot)) && (spot || moveHere)) redrawMap();
       }, (err) => {
         // Turned down: stop, and don't ask again until the page is reloaded.
         if (err.code === err.PERMISSION_DENIED) { hereRefused = true; followHere(false); }
@@ -2567,7 +2601,7 @@
         state.trips = trips;
         $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
         show('home'); // always start on the map
-        drawHomeMap();   // now that the stops are known, a known position can be placed
+        redrawMap();   // now that the stops are known, a known position can be placed
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
       }
