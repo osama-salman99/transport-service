@@ -938,7 +938,7 @@
     // is stretched a little so it ends half way across a band edge, red on that side and blue on
     // the other, and runs on into the two lines side by side instead of stopping in a wedge.
     function twistPath(run, w, ends = [0, 0]) {
-      const P = 18, LEAN = 6;               // pixels per red+blue pair; how far a band edge winds
+      const P = 24, LEAN = 3;               // pixels per red+blue pair; how far a band edge winds
       const pts = resample(run, 1);
       const S = [0];
       for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -1601,8 +1601,8 @@
         try {
           const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
           name = '/map-melt/' + [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
-          cache = await caches.open('map-melt-v3');
-          caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v3').forEach((n) => caches.delete(n))).catch(() => {});
+          cache = await caches.open('map-melt-v4');
+          caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v4').forEach((n) => caches.delete(n))).catch(() => {});
           const [a, b] = await Promise.all([cache.match(name + '-fill'), cache.match(name + '-edge')]);
           if (a && b) {
             const fillPng = await a.blob();
@@ -1644,7 +1644,7 @@
       const holes = [...svg.querySelectorAll('.rstop')].map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') }));
       meltPictures({
         shapes, holes, W, H, k, goo: GOO, tube: LINE_W / 2,
-        shadow: { k: 0.5, max: 0.34 }, shine: { k: 0.5, power: 22, max: 0.42 },
+        shadow: { k: 0.22, max: 0.14 }, shine: { k: 0.12, power: 6, max: 0.1 },
       }).then((p) => {
         if (!svg.isConnected) return;
         show(gFill, p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
