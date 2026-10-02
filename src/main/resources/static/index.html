@@ -283,7 +283,6 @@
     .rcore { fill: var(--text-soft); }
     .rcore.TRAM { fill: var(--bus-blue); }
     .rcore.BUS  { fill: var(--bus-red); }
-    .rring-half { fill: none; stroke: var(--bus-red); stroke-linecap: butt; transition: opacity 0.15s; }
     .rstop-glow, .rstop-lit { pointer-events: none; }
     .rstop-glows { opacity: 0.3; }
     .rstop-glow.TRAM { fill: var(--bus-blue); }
@@ -958,14 +957,14 @@
     // part (+1 or -1, as a side of the line's direction; 0 when nothing parts there). The twist
     // is stretched a little so it ends half way across a band edge, red on that side and blue on
     // the other, and runs on into the two lines side by side instead of stopping in a wedge.
-    function twistPath(run, w, ends = [0, 0]) {
+    function twistPath(run, w, ends = [0, 0], loop = false) {
       const P = 24, LEAN = 3;               // pixels per red+blue pair; how far a band edge winds
       const pts = resample(run, 1);
       const S = [0];
       for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       const L = S[S.length - 1];
       const at = (s, off) => {
-        s = Math.min(L, Math.max(0, s));
+        s = loop ? ((s % L) + L) % L : Math.min(L, Math.max(0, s));
         let lo = 0, hi = S.length - 1;
         while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
         const [a, b] = [pts[lo], pts[hi]], seg = S[hi] - S[lo] || 1, t = (s - S[lo]) / seg;
@@ -993,7 +992,8 @@
       // Band edges at k * L / n. An edge where red starts has red on the -1 side at its middle;
       // an edge where red stops has it on the +1 side.
       const startsRed = ends[0] ? ends[0] < 0 : ends[1] ? null : true;
-      let n = Math.max(1, Math.round(2 * L / P));
+      // Round a loop (a stop's ring) the bands must come out even, so the last one meets the first.
+      let n = loop ? 2 * Math.max(1, Math.round(L / P)) : Math.max(1, Math.round(2 * L / P));
       let first = startsRed ?? true;
       if (ends[1]) {
         const lastStarts = ends[1] < 0;
@@ -1003,7 +1003,7 @@
       }
       const half = L / n;
       let red = '';
-      for (let k = first ? 0 : -1; k <= n; k += 2) {
+      for (let k = first ? 0 : -1; loop ? k < n : k <= n; k += 2) {
         const c = k * half, c1 = c + half;
         red += 'M' + fmt([...edge(c, 1), ...side(c + LEAN, c1 + LEAN, w / 2), ...edge(c1, -1), ...side(c1 - LEAN, c - LEAN, -w / 2)]) + 'Z';
       }
@@ -1418,7 +1418,9 @@
         el('circle', { cx: x, cy: y + 2.5, r: r + LINE_W / 2 + 9, class: 'rring-shade' }, gRing);
         el('path', { d: d(loop), class: `rline rring ${kind === 'BUS' ? 'BUS' : 'TRAM'}`, 'stroke-width': LINE_W }, gRing);
         for (const l of lights) pulse(el('circle', { cx: x, cy: y, r, class: 'rring-lit', 'stroke-width': LINE_W * 0.7, opacity: 0, 'data-line': l.line }, gLit), l.f);
-        for (const a of reds) el('path', { d: arc(r, a), class: 'rring-half', 'stroke-width': LINE_W }, gRing);
+        // A shared stop's ring is the twisted line wound into a loop: the same red bands carry on
+        // round it.
+        if (kind === 'MIX') el('path', { d: twistPath(loop, LINE_W, [0, 0], true), class: 'rtwist' }, gRing);
         // Inside the ring: the background, a flash of colour as a pulse passes, and the solid dot.
         el('circle', { cx: x, cy: y, r: r - LINE_W / 2, class: 'rstop' }, gStop);
         const gLits = lights.length ? el('g', { class: 'rstop-lits' }, gStop) : null;
