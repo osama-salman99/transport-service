@@ -888,9 +888,12 @@
     const STRETCH = { y0: 210, y1: 290, maxPx: 160 };
 
     // The Vijver, a made-up lake — a landmark that makes
-    // the schematic easier to read. A plain hand-drawn outline,
-    // eased into the space between the lines.
-    const LAKE = [[151, 80], [214, 94], [220, 164], [183, 220], [133, 192], [120, 122]];
+    // the schematic easier to read. A plain hand-drawn outline.
+    // Drawn
+    // at its own proportions, 100 units tall, and fitted into LAKE_BOX on the map — never through
+    // the map's vertical stretch, which would squash it on short screens and pull it long on tall ones.
+    const LAKE = [[10, 0], [30, 10], [32, 60], [20, 100], [4, 80], [0, 30]];
+    const LAKE_BOX = { x0: 120, x1: 220, y0: 80, y1: 220 };
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const LINE_W = 7, BEND_R = 30;
@@ -917,6 +920,16 @@
       }
       out.push(pts[pts.length - 1]);
       return out;
+    }
+
+    // The lake in screen pixels: as tall as LAKE_BOX is on this screen, centred in it, and at
+    // least wide enough to hold its name (a short screen gets it a touch wider than true).
+    function lakeOnMap(px) {
+      const [l, t] = px([LAKE_BOX.x0, LAKE_BOX.y0]), [r, b] = px([LAKE_BOX.x1, LAKE_BOX.y1]);
+      const w = Math.max(...LAKE.map((p) => p[0]));
+      const ky = (b - t) / 100, kx = Math.min(r - l, Math.max(ky * w, 66)) / w;
+      const cx = (l + r) / 2 - (w * kx) / 2;
+      return LAKE.map(([x, y]) => [cx + x * kx, t + y * ky]);
     }
 
     // A closed, smooth outline through the given points (Catmull-Rom turned into Béziers).
@@ -1122,7 +1135,7 @@
       {
         // Vijverpark round the lake: two soft bands of green following the shore, wider in some
         // places than others like a real park.
-        const lake = LAKE.map(px), n = lake.length, P = (i) => lake[(i + n) % n];
+        const lake = lakeOnMap(px), n = lake.length, P = (i) => lake[(i + n) % n];
         let area = 0;
         for (let i = 0; i < n; i++) area += P(i)[0] * P(i + 1)[1] - P(i + 1)[0] * P(i)[1];
         const out = Math.sign(area);
@@ -1137,7 +1150,11 @@
         el('path', { d: blobPath(lake), class: 'rlake' }, svg);
       }
       {
-        const [lx, ly] = px([236, 302]);
+        // The name sits in the wide upper body, centred on the water at that height.
+        const lake = lakeOnMap(px), ys = lake.map((p) => p[1]);
+        const ly = Math.min(...ys) * 0.6 + Math.max(...ys) * 0.4;
+        const near = lake.filter((p) => Math.abs(p[1] - ly) < (Math.max(...ys) - Math.min(...ys)) * 0.06).map((p) => p[0]);
+        const lx = (Math.min(...near) + Math.max(...near)) / 2;
         el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
           .textContent = 'Vijver';
       }
