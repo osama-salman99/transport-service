@@ -103,9 +103,17 @@ transport:
       from: ["NL:S:9005", "NL:S:10039"]
       to: ["NL:S:9003", "NL:S:9012", "NL:S:9018"]
     # The 6 stops at Dorpsplein Oost; the 7 ends at Dorpsplein Noord, a short walk away.
-    # Both are listed so you can take whichever leaves first; each row says where to get off.
+    # Both are listed so you can take whichever leaves first; each row says where to get off
+    # (or, going to Molendijk, where to get on). Listed Molendijk-bound first, so the swap
+    # button has "Naar Dorp" on the right, as it does for Lindelaan.
+    - id: dorp-molendijk
+      name: "Naar Molendijk"
+      pair: molendijk-dorp
+      from: ["NL:S:9003", "NL:S:29997"]
+      to: ["NL:S:33456"]
     - id: molendijk-dorp
-      name: "Molendijk naar Dorp"
+      name: "Naar Dorp"
+      pair: dorp-molendijk
       show-alight: true
       from: ["NL:S:33456"]
       to: ["NL:S:9003", "NL:S:29997"]

@@ -361,7 +361,7 @@
     }
 
     /* Static caption shown instead of the toggle pill for a trip with no return trip to flip
-       to (Molendijk). Non-interactive; sits in the pill's place. */
+       to. Non-interactive; sits in the pill's place. */
     .dirnote {
       display: flex;
       align-items: center;
@@ -1954,7 +1954,7 @@
     function paintTrip() {
       const t = state.trip;
       const pill = $('dirpill');
-      // A trip with a return trip gets the swap pill; one without (Molendijk) a static caption.
+      // A trip with a return trip gets the swap pill; one without, a static caption.
       pill.hidden = !t.pair;
       $('dirnote').hidden = !!t.pair;
       if (t.pair) {
