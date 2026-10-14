@@ -2,7 +2,7 @@ import org.apache.tools.ant.filters.ReplaceTokens
 
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.4.4'
+    id 'org.springframework.boot' version '4.1.1'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -11,7 +11,7 @@ version = '1.0.0'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -21,12 +21,16 @@ repositories {
 
 dependencies {
     implementation project(':version-core')
-    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
-    implementation 'org.jsoup:jsoup:1.18.3'
-    implementation 'com.google.protobuf:protobuf-java:3.25.3'
+    implementation 'org.springframework.boot:spring-boot-restclient'
+    implementation 'org.jsoup:jsoup:1.23.2'
+    implementation 'com.google.protobuf:protobuf-java:4.36.2'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-resttestclient'
+    testImplementation 'org.springframework.boot:spring-boot-restclient'
 }
 
 // Bake the build version into the frontend badge and the /version resource
