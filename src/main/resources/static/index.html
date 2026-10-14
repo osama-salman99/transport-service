@@ -108,10 +108,8 @@
     /* The three screens stack and switch on a single .on class toggle. To stay clear of the
        iOS bug where a transition on a position:fixed element animates once then freezes, the
        only fixed element (#viewport) never animates; .screen is absolute inside it and just
-       fades, and .screen-inner does the slide. No display:none / visibility toggle.
-       The slide gets its own GPU layer only while it moves: a layer kept for good (will-change)
-       isn't redrawn at full sharpness after the iPhone app zooms open from its icon, which left
-       the never-changing titles blurred while the clock and map beside them were sharp.
+       fades, and .screen-inner does the slide on its own GPU layer (will-change + a translate3d
+       kept in both states so the layer is never torn down). No display:none / visibility toggle.
        prefers-reduced-motion (block near the end) disables both fade and slide. */
     #viewport {
       position: fixed;
@@ -149,10 +147,13 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
-      transform: translateX(22px);
+      transform: translate3d(22px, 0, 0);
+      will-change: transform;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
       transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
     }
-    .screen.on .screen-inner { transform: none; }
+    .screen.on .screen-inner { transform: translate3d(0, 0, 0); }
 
     /* ── Top bar ── */
     .bar {
@@ -161,6 +162,15 @@
       gap: 0.6rem;
       padding: calc(env(safe-area-inset-top) + 0.7rem) 1rem 0.7rem;
       flex: none;
+    }
+    /* As an iPhone home-screen app, iOS 27 lays its own frosted blur over the top ~98pt of the
+       screen (the status bar and ~36pt below it), over whatever the page draws there; it blurred
+       the titles. Nothing on the page turns it off (tried in the iOS 27 simulator: no see-through
+       status bar, a solid bar pinned to the top, the whole page pinned), so there the bar starts
+       below it and the blur only covers plain background. Portrait only: landscape hides the
+       status bar. */
+    @media (display-mode:standalone) and (orientation:portrait) {
+      .bar { padding-top: calc(env(safe-area-inset-top) + 0.7rem + 1.75rem); }
     }
 
     .bar h1 {
