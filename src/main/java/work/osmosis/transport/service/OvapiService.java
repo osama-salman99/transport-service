@@ -155,11 +155,17 @@ public class OvapiService {
         }
     }
 
-    public BoardResponse getBoard(String tripId) {
+    /**
+     * {@code from}, when it is one of the trip's boarding stops, keeps the board to that stop
+     * alone. Without it a tram is listed only at the most preferred stop it calls at, so a stop
+     * further down the list (Dorpsplein West) would never show a departure of its own.
+     */
+    public BoardResponse getBoard(String tripId, String from) {
         Trip trip = props.tripById(tripId);
         if (trip == null) return new BoardResponse(null, List.of(), List.of(), false);
 
-        List<Stop> stops = trip.from().stream()
+        List<String> boarding = from != null && trip.from().contains(from) ? List.of(from) : trip.from();
+        List<Stop> stops = boarding.stream()
                 .map(props::stopByCode)
                 .filter(java.util.Objects::nonNull)
                 .toList();

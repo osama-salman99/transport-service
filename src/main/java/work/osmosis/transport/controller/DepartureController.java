@@ -36,10 +36,12 @@ public class DepartureController {
 
     /**
      * Departures for one configured trip. Only configured trip ids are accepted, so the
-     * public endpoint can never be steered into fetching arbitrary stops from drgl.
+     * public endpoint can never be steered into fetching arbitrary stops from drgl. {@code from}
+     * narrows the board to one of the trip's own boarding stops (a stop tapped on the map);
+     * anything else is ignored.
      */
     @GetMapping("/api/board")
-    public BoardResponse getBoard(@RequestParam String trip) {
-        return ovapiService.getBoard(trip);
+    public BoardResponse getBoard(@RequestParam String trip, @RequestParam(required = false) String from) {
+        return ovapiService.getBoard(trip, from);
     }
 }

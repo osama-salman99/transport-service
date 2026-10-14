@@ -262,6 +262,8 @@
     .rgoo-layer { pointer-events: none; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
+    .rstop-hit { fill: transparent; cursor: pointer; }
+    .rlabel[data-stop] { cursor: pointer; }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
     .rbadge { cursor: pointer; transition: opacity 0.15s; }
     .rbadge rect { stroke: var(--bg); stroke-width: 2.5px; }
@@ -784,6 +786,7 @@
       trips: [],
       trip: null,       // the trip whose board is showing; null on the home screen
       line: null,       // the one line the board is narrowed to, or null for every line
+      from: null,       // the one stop the board is narrowed to (a stop tapped on the map), or null
       deps: [],
       boardStale: false,
       liveTrips: new Set(),
@@ -1487,8 +1490,13 @@
           b: [x, y + g + 5, 'middle'], br: [x + g * 0.8, y + g * 0.9 + 2, 'start'],
         }[st.at];
         el('text', {
-          x: lx, y: ly, 'text-anchor': anchor, 'dominant-baseline': 'central', class: 'rlabel',
+          x: lx, y: ly, 'text-anchor': anchor, 'dominant-baseline': 'central', class: 'rlabel', 'data-stop': st.code,
         }, gStop).textContent = st.label;
+        // The stop itself is a button too: its departures, from there alone.
+        el('circle', {
+          cx: x, cy: y, r: r + LINE_W, class: 'rstop-hit', 'data-stop': st.code,
+          role: 'button', tabindex: '0', 'aria-label': `Vertrek vanaf ${st.label}`,
+        }, gStop);
       }
 
       box.replaceChildren(svg);
@@ -1804,13 +1812,18 @@
     }
     {
       const box = $('homemap');
-      const lineAt = (e) => e.target.closest?.('[data-line]')?.dataset.line;
+      const stopAt = (e) => e.target.closest?.('[data-stop]')?.dataset.stop;
+      const lineAt = (e) => stopAt(e) ? undefined : e.target.closest?.('[data-line]')?.dataset.line;
       box.addEventListener('pointerdown', (e) => hotLine(lineAt(e) ?? null));
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) box.addEventListener(ev, () => hotLine(null));
-      box.addEventListener('click', (e) => { const l = lineAt(e); if (l) openLine(l); });
+      box.addEventListener('click', (e) => {
+        const s = stopAt(e), l = lineAt(e);
+        if (s) openStop(s); else if (l) openLine(l);
+      });
       box.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const l = lineAt(e);
+        const s = stopAt(e), l = lineAt(e);
+        if (s) { e.preventDefault(); openStop(s); }
         if (l) { e.preventDefault(); openLine(l); }
       });
       new ResizeObserver(() => {
@@ -1970,12 +1983,22 @@
       openTrip(trip.id);
     }
 
-    function openTrip(id, animate) {
+    // A tapped stop opens the first trip that boards there, narrowed to that stop: a tram that
+    // also calls at a stop higher on the trip's list would otherwise only be listed there.
+    function openStop(code) {
+      const trip = state.trips.find((t) => t.from.includes(code));
+      if (!trip || opening) return;
+      state.line = null;
+      openTrip(trip.id, false, code);
+    }
+
+    function openTrip(id, animate, from = null) {
       const trip = tripById(id);
       if (!trip) return;
-      // A different trip has different stops: the map must be rebuilt for it.
-      if (state.trip && state.trip.id !== id) resetMap();
+      // A different trip (or stop) has different stops: the map must be rebuilt for it.
+      if (state.trip && (state.trip.id !== id || state.from !== from)) resetMap();
       state.trip = trip;
+      state.from = from;
       rememberDir(trip);
       state.loaded = false;
       state.deps = [];
@@ -2008,7 +2031,7 @@
       } else {
         $('dirnote').textContent = `${names(t.from).join(' · ')} → ${names(t.to).join(' · ')}`;
       }
-      $('board-stops').textContent = names(t.from).join(' · ');
+      $('board-stops').textContent = names(state.from ? [state.from] : t.from).join(' · ');
       paintLineTitle();
     }
 
@@ -2182,7 +2205,7 @@
         }
         const t = state.trip;
         const what = state.line ? `geen ${modeOf(state.line) === 'TRAM' ? 'tram' : 'bus'} ${esc(state.line)}` : 'niets dat rijdt';
-        list.innerHTML = `<div class="empty">Nu ${what} van<br>${esc(names(t.from).join(', '))}`
+        list.innerHTML = `<div class="empty">Nu ${what} van<br>${esc(names(state.from ? [state.from] : t.from).join(', '))}`
           + `<br>naar ${esc(names(t.to).join(', '))}</div>`;
         return;
       }
@@ -2233,19 +2256,19 @@
       // the user is still on the trip list, where nothing renders the result.
       if (document.hidden || state.screen !== 'board' || !state.trip) return;
       const mine = ++seq;
-      const trip = state.trip.id;
+      const trip = state.trip.id, from = state.from;
       if (!state.loaded) setStatus('Vertrektijden ophalen…', true, false);
 
       try {
         const [bRes, vRes] = await Promise.all([
-          fetch(`/api/board?trip=${encodeURIComponent(trip)}`, { cache: 'no-store' }),
+          fetch(`/api/board?trip=${encodeURIComponent(trip)}${from ? `&from=${encodeURIComponent(from)}` : ''}`, { cache: 'no-store' }),
           fetch('/api/vehicles', { cache: 'no-store' }).catch(() => null),
         ]);
         if (!bRes.ok) throw new Error('HTTP ' + bRes.status);
         const data = await bRes.json();
         const vehicles = vRes && vRes.ok ? await vRes.json() : [];
 
-        if (mine !== seq || trip !== state.trip?.id) return;
+        if (mine !== seq || trip !== state.trip?.id || from !== state.from) return;
 
         state.deps = data.departures || [];
         for (const d of state.deps) lineModes[d.lineNumber] = d.mode;
