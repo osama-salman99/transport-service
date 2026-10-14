@@ -2700,5 +2700,40 @@
       setInterval(check, 60000);
     })();
   </script>
+<!-- TEMPORARY: measures how tall iOS makes this page as a home-screen app; remove once read. -->
+<script>
+(function () {
+  if (!navigator.standalone) return;
+  function probe(css) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;top:0;width:1px;visibility:hidden;' + css;
+    document.body.appendChild(d);
+    var r = d.getBoundingClientRect();
+    d.remove();
+    return r;
+  }
+  var box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:2147483646;margin:0;padding:12px 14px;border-radius:12px;background:rgba(0,0,0,.82);color:#fff;font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre';
+  box.onclick = function () { box.remove(); };
+  function show() {
+    var r = function (id) { var e = document.getElementById(id); return e ? Math.round(e.getBoundingClientRect().top) + '-' + Math.round(e.getBoundingClientRect().bottom) : '-'; };
+    box.textContent = [
+      'screen ' + screen.width + 'x' + screen.height,
+      'innerHeight ' + innerHeight + '  outer ' + outerHeight,
+      'visualViewport ' + Math.round(visualViewport.height) + ' top ' + Math.round(visualViewport.offsetTop),
+      'html clientHeight ' + document.documentElement.clientHeight,
+      'fixed 100% ' + probe('height:100%').height + '  bottom:0 at ' + probe('top:auto;bottom:0;height:1px').bottom,
+      'vh ' + probe('height:100vh').height + ' lvh ' + probe('height:100lvh').height + ' svh ' + probe('height:100svh').height + ' dvh ' + probe('height:100dvh').height,
+      'safe top ' + probe('height:env(safe-area-inset-top)').height + ' bottom ' + probe('height:env(safe-area-inset-bottom)').height,
+      '--ios-short ' + getComputedStyle(document.documentElement).getPropertyValue('--ios-short'),
+      '#viewport ' + r('viewport') + '  badge ' + r('osmosis-ver'),
+      'iOS ' + (navigator.userAgent.match(/OS (\d+_\d+)/) || [])[1],
+      '(tap to close)'
+    ].join('\n');
+  }
+  addEventListener('load', function () { document.body.appendChild(box); show(); setTimeout(show, 1500); });
+  addEventListener('resize', show);
+})();
+</script>
 </body>
 </html>
