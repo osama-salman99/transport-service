@@ -108,8 +108,10 @@
     /* The three screens stack and switch on a single .on class toggle. To stay clear of the
        iOS bug where a transition on a position:fixed element animates once then freezes, the
        only fixed element (#viewport) never animates; .screen is absolute inside it and just
-       fades, and .screen-inner does the slide on its own GPU layer (will-change + a translate3d
-       kept in both states so the layer is never torn down). No display:none / visibility toggle.
+       fades, and .screen-inner does the slide. No display:none / visibility toggle.
+       The slide gets its own GPU layer only while it moves: a layer kept for good (will-change)
+       isn't redrawn at full sharpness after the iPhone app zooms open from its icon, which left
+       the never-changing titles blurred while the clock and map beside them were sharp.
        prefers-reduced-motion (block near the end) disables both fade and slide. */
     #viewport {
       position: fixed;
@@ -147,13 +149,10 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
-      transform: translate3d(22px, 0, 0);
-      will-change: transform;
-      -webkit-backface-visibility: hidden;
-      backface-visibility: hidden;
+      transform: translateX(22px);
       transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
     }
-    .screen.on .screen-inner { transform: translate3d(0, 0, 0); }
+    .screen.on .screen-inner { transform: none; }
 
     /* ── Top bar ── */
     .bar {
@@ -171,9 +170,6 @@
       flex: 1;
       min-width: 0;
     }
-
-    /* Toggled by redrawTitles() below: an invisible change that makes iOS draw the titles again. */
-    .bar.redraw h1 { text-decoration: underline transparent; }
 
     .bar .sub {
       display: block;
@@ -2690,18 +2686,6 @@
         document.addEventListener('visibilitychange', retry);
       }
     })();
-
-    // Opened from the home screen, iOS draws the page while it zooms in from the icon, small, and
-    // afterwards redraws only what changes. The clock and the map change, so they turn sharp; the
-    // titles never do, so they stayed blurred. Changing something invisible on them once the app is
-    // open (and again each time it comes back to the front) makes iOS draw them again, sharp.
-    function redrawTitles() {
-      [600, 1600].forEach((ms) => setTimeout(() => {
-        document.querySelectorAll('.bar').forEach((b) => b.classList.toggle('redraw'));
-      }, ms));
-    }
-    addEventListener('pageshow', redrawTitles);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawTitles(); });
   </script>
 
   <!-- Build-version badge: white chip pinned bottom-left; green if this tab is
