@@ -10,18 +10,6 @@
   <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script>
-    // Only on iOS (navigator.standalone exists nowhere else) and only upright: there the page
-    // starts at the very top of the screen, so whatever innerHeight is missing is the bottom.
-    (function () {
-      function fit() {
-        var short = navigator.standalone && innerWidth < innerHeight ? Math.max(0, screen.height - innerHeight) : 0;
-        document.documentElement.style.setProperty('--ios-short', short + 'px');
-      }
-      fit();
-      addEventListener('resize', fit);
-    })();
-  </script>
   <meta name="apple-mobile-web-app-title" content="Transport">
 
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -128,15 +116,16 @@
       inset: 0;
       overflow: hidden;
     }
-    /* As an iPhone home-screen app with the see-through status bar, iOS 18 reports the page 62
-       points shorter than the screen (812 of 874, measured on the phone) and cuts off anything
-       position:fixed at that height, which left an empty band under the map. There the page and
-       the version badge are positioned on the page (absolute) and stretched by the shortfall that
-       the script in <head> measures; scrolling is switched off so the extra height can't scroll. */
+    /* As an iPhone home-screen app with the see-through status bar, iOS 18 lays the page out
+       shorter than the screen (812 or 856 of 874, measured on the phone) and cuts off anything
+       position:fixed there, which left an empty band under the map. 100vh is the full screen
+       height on iOS, so there the page is placed on the page (absolute) at that height, and the
+       badge is lifted by the same difference (bottom % counts from the laid-out height).
+       Scrolling is switched off so the extra height can't scroll. */
     @media (display-mode:standalone) {
       html, body { overflow: hidden; }
-      #viewport { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: calc(100% + var(--ios-short, 0px)); }
-      html #osmosis-ver { position: absolute; bottom: calc(24px - var(--ios-short, 0px)); }
+      #viewport { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: 100vh; }
+      html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh); }
     }
     .screen {
       position: absolute;
