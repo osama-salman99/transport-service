@@ -2722,7 +2722,7 @@
       document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
     })();
   </script>
-<!-- TEMPORARY: measures how tall iOS makes this page as a home-screen app; remove once read. -->
+<!-- TEMPORARY: reports what draws the blurred-looking title on the iPhone; remove once read. -->
 <script>
 (function () {
   if (!navigator.standalone) return;
@@ -2739,20 +2739,29 @@
   box.onclick = function () { box.remove(); };
   function show() {
     var r = function (id) { var e = document.getElementById(id); return e ? Math.round(e.getBoundingClientRect().top) + '-' + Math.round(e.getBoundingClientRect().bottom) : '-'; };
+    var h = document.querySelector('#s-home .bar h1'), hr = h.getBoundingClientRect();
+    var name = function (e) { return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className == 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''); };
+    var cs = getComputedStyle(h), odd = [];
+    for (var e = h; e && e.nodeType == 1; e = e.parentElement) {
+      var c = getComputedStyle(e), f = [];
+      if (c.opacity != '1') f.push('opacity ' + c.opacity);
+      if (c.filter != 'none') f.push('filter ' + c.filter);
+      if (c.transform != 'none') f.push('transform ' + c.transform);
+      if ((c.webkitMaskImage || c.maskImage || 'none') != 'none') f.push('mask');
+      if ((c.webkitBackdropFilter || c.backdropFilter || 'none') != 'none') f.push('backdrop');
+      if (c.willChange != 'auto') f.push('will-change ' + c.willChange);
+      if (f.length) odd.push(name(e) + ': ' + f.join(', '));
+    }
     box.textContent = [
-      'screen ' + screen.width + 'x' + screen.height,
-      'innerHeight ' + innerHeight + '  outer ' + outerHeight,
-      'visualViewport ' + Math.round(visualViewport.height) + ' top ' + Math.round(visualViewport.offsetTop),
-      'html clientHeight ' + document.documentElement.clientHeight,
-      'fixed 100% ' + probe('height:100%').height + '  bottom:0 at ' + probe('top:auto;bottom:0;height:1px').bottom,
-      'vh ' + probe('height:100vh').height + ' lvh ' + probe('height:100lvh').height + ' svh ' + probe('height:100svh').height + ' dvh ' + probe('height:100dvh').height,
-      'safe top ' + probe('height:env(safe-area-inset-top)').height + ' bottom ' + probe('height:env(safe-area-inset-bottom)').height,
-      '--ios-short ' + getComputedStyle(document.documentElement).getPropertyValue('--ios-short'),
-      '#viewport ' + r('viewport') + '  badge ' + r('osmosis-ver'),
-      'iOS ' + (navigator.userAgent.match(/OS (\d+_\d+)/) || [])[1],
-      'build ' + (document.getElementById('osmosis-ver') || {}).textContent + '  scrollH ' + document.documentElement.scrollHeight + '  position ' + getComputedStyle(document.getElementById('viewport')).position,
-      '(tap to close)'
-    ].join('\n');
+      'build ' + (document.getElementById('osmosis-ver') || {}).textContent + '  iOS ' + (navigator.userAgent.match(/OS (\d+_\d+)/) || [])[1],
+      'title at ' + Math.round(hr.left) + ',' + Math.round(hr.top) + ' ' + Math.round(hr.width) + 'x' + Math.round(hr.height),
+      'on top: ' + document.elementsFromPoint(hr.left + 30, hr.top + 9).slice(0, 4).map(name).join(' > '),
+      'colour ' + cs.color + '  shadow ' + cs.textShadow,
+      'font ' + cs.fontWeight + ' ' + cs.fontSize + '  Inter 700 ' + document.fonts.check('700 17px Inter') + '  synth ' + cs.fontSynthesis,
+      'stroke ' + cs.webkitTextStrokeWidth + '  smoothing ' + (cs.webkitFontSmoothing || '?'),
+    ].concat(odd.length ? odd : ['no opacity/filter/transform/mask on it or its parents']).concat(['(tap to close)']).join('\n');
+    box.style.whiteSpace = 'pre-wrap'; box.style.width = '86vw';
+
   }
   addEventListener('load', function () { document.body.appendChild(box); show(); setTimeout(show, 1500); });
   addEventListener('resize', show);
