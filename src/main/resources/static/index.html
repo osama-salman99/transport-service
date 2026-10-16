@@ -1871,6 +1871,12 @@
       return best;
     }
 
+    // Location turned down: don't ask again, just fall back to the last direction.
+    async function locateFresh() {
+      const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
+      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(4000);
+    }
+
     const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
     function rememberDir(trip) {
       if (!trip.pair) return;
@@ -1976,11 +1982,7 @@
       let trip = tripById(r.trip);
       if (trip.pair) {
         opening = true;
-        try {
-          // Location turned down: don't ask again, just fall back to the last direction.
-          const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
-          if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(4000);
-        } finally { opening = false; }
+        try { await locateFresh(); } finally { opening = false; }
         trip = nearerEnd(trip);
       }
       // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
@@ -1990,11 +1992,19 @@
 
     // A tapped stop opens the first trip that boards there, narrowed to that stop: a tram that
     // also calls at a stop higher on the trip's list would otherwise only be listed there.
-    function openStop(code) {
+    // Standing at the trip's other end (tapping Dorpsplein Oost from Lindelaan) opens the
+    // return trip instead, from where you are.
+    async function openStop(code) {
       const trip = state.trips.find((t) => t.from.includes(code));
       if (!trip || opening) return;
+      let pick = trip;
+      if (trip.pair) {
+        opening = true;
+        try { await locateFresh(); } finally { opening = false; }
+        pick = nearerEnd(trip);
+      }
       state.line = null;
-      openTrip(trip.id, false, code);
+      openTrip(pick.id, false, pick === trip ? code : null);
     }
 
     function openTrip(id, animate, from = null) {
