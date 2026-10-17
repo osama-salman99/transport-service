@@ -154,6 +154,10 @@
       transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
     }
     .screen.on .screen-inner { transform: translate3d(0, 0, 0); }
+    /* The map is drawn for a tall phone screen; in a wide window it got squashed flat and its
+       lines ran across the whole width. Wider than a phone, the app sits in a centred column
+       shaped like one. Phones are narrower than the column, so nothing changes there. */
+    .screen-inner { width: 100%; max-width: max(480px, 62vh); margin: 0 auto; }
 
     /* ── Top bar ── */
     .bar {
