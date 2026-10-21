@@ -891,7 +891,7 @@
     // one line rather than in the middle of a bundle.
     const STATIONS = [
       { code: 'NL:S:33456', x: 311, y: 413,  label: 'Station Molendijk', at: 'tl' },
-      { code: 'NL:S:29997', x: 201, y: 633, label: 'Dorpsplein Noord', at: 'l' },
+      { code: 'NL:S:29997', x: 496,  y: 548, label: 'Dorpsplein Noord', at: 't' },
       { code: 'NL:S:9003', x: 201, y: 803, label: 'Dorpsplein Oost', at: 'r' },
       { code: 'NL:S:9018', x: 105,  y: 718, label: 'Dorpsplein West', at: 'b', on: '5' },
       { code: 'NL:S:9012', x: 541, y: 153, label: 'Markt', at: 'b' },
@@ -902,10 +902,10 @@
     // are rounded. Lines that share a road share the exact same points, so they merge into one.
     const ROUTES = [
       { line: '7', z: 5, trip: 'molendijk-dorp', badge: [346, 668],
-        pts: [[311, 413], [201, 123], [201, 633]] },
+        pts: [[311, 413], [201, 123], [201, 548], [496, 548]] },
       { line: '6', z: 2, trip: 'molendijk-dorp', badge: [377, 599],
         pts: [[311, 413], [201, 123], [201, 169], [191, 169]] },
-      { line: '8', z: 4, trip: 'to-lindelaan', badge: [496, 548],
+      { line: '8', z: 4, trip: 'to-lindelaan', badge: [546, 548],
         pts: [[191, 548], [201, 548], [201, 153], [376, 153]] },
       { line: '5', z: 3, trip: 'to-lindelaan', badge: [-89, 718],
         pts: [[191, 718], [201, 718], [201, 153], [471, 153], [-69, 213]] },
