@@ -30,14 +30,15 @@ jobs:
           echo "RELEASE_NUMBER=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
 
       # The libraries are fetched over https. While one is still private, a deploy key for it
-      # (secret <NAME>_DEPLOY_KEY, e.g. VERSION_CORE_DEPLOY_KEY) fetches it over ssh instead.
+      # (secret <NAME>_DEPLOY_KEY, e.g. AUTH_CORE_DEPLOY_KEY) fetches it over ssh instead.
       - name: Fetch submodules
         env:
+          AUTH_CORE_DEPLOY_KEY: ${{ secrets.AUTH_CORE_DEPLOY_KEY }}
           VERSION_CORE_DEPLOY_KEY: ${{ secrets.VERSION_CORE_DEPLOY_KEY }}
         run: |
           git submodule init
           keys=$(mktemp -d)
-          for lib in version-core; do
+          for lib in auth-core version-core; do
             var=$(echo "$lib" | tr 'a-z-' 'A-Z_')_DEPLOY_KEY
             key=${!var}
             if [ -n "$key" ]; then
@@ -62,7 +63,7 @@ jobs:
           chmod +x ./gradlew
           # The shared libraries' tests run in their own repos on every change to them, so a
           # release skips them instead of repeating them for every service.
-          ./gradlew clean build --parallel -PosmosisVersion=v${RELEASE_NUMBER} -x :version-core:test
+          ./gradlew clean build --parallel -PosmosisVersion=v${RELEASE_NUMBER} -x :auth-core:test -x :version-core:test
 
       - name: Resolve artifact and tag
         id: art

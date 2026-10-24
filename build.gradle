@@ -20,6 +20,8 @@ repositories {
 }
 
 dependencies {
+    // The fleet's single-sign-on wall: default-DENY, so every page is behind auth.example.test.
+    implementation project(':auth-core')
     implementation project(':version-core')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -31,6 +33,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.boot:spring-boot-resttestclient'
     testImplementation 'org.springframework.boot:spring-boot-restclient'
+    testImplementation 'org.springframework.security:spring-security-test'
 }
 
 // Bake the build version into the frontend badge and the /version resource

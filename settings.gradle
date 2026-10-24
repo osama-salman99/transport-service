@@ -4,3 +4,5 @@ rootProject.name = 'transport-service'
 // and the stale-cache check can ask any of them the same question. Vendored the same way, and
 // declared here or the build stops at "Project with path ':version-core' could not be found".
 include ':version-core'
+// The fleet's single-sign-on wall, vendored the same way.
+include ':auth-core'
