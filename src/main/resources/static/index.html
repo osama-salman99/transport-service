@@ -535,7 +535,7 @@
     .dep-sub.alight { color: var(--text); font-weight: 600; }
 
     .dep-sub .late { color: var(--bus-red); font-weight: 600; }
-    .dep-sub .ride { color: var(--text); font-weight: 600; }
+    .dep-sub .ride { margin-left: 0.6em; color: var(--text); font-weight: 600; }
     .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
 
     /* Live-location ETA: its own labelled line under the schedule, so it reads as a distinct,
@@ -616,6 +616,7 @@
     }
 
     .status.warn { color: var(--away); }
+    .status .live-n { margin-left: 0.9em; }
     .list.stale { opacity: 0.45; transition: opacity 0.25s; }
 
     .spinner {
@@ -2050,9 +2051,9 @@
         $('seg-b').textContent = b ? b.name : '';
         paintSwitch(t === b);
       } else {
-        $('dirnote').textContent = `${names(t.from).join(', ')} → ${names(t.to).join(', ')}`;
+        $('dirnote').textContent = `${anyOf(names(t.from))} → ${anyOf(names(t.to))}`;
       }
-      $('board-stops').textContent = names(state.from ? [state.from] : t.from).join(', ');
+      $('board-stops').textContent = anyOf(names(state.from ? [state.from] : t.from));
       paintLineTitle();
     }
 
@@ -2188,7 +2189,7 @@
       const hasRide = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0;
       const trip = hasRide
         ? `${when} → ${esc(addMinutes(late ? d.expectedTime : d.scheduledTime, d.rideMinutes))}`
-          + `, <span class="ride">rit ${d.rideMinutes} min</span>`
+          + `<span class="ride">rit ${d.rideMinutes} min</span>`
         : when;
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
@@ -2226,8 +2227,8 @@
         }
         const t = state.trip;
         const what = state.line ? `geen ${modeOf(state.line) === 'TRAM' ? 'tram' : 'bus'} ${esc(state.line)}` : 'niets dat rijdt';
-        list.innerHTML = `<div class="empty">Nu ${what} van<br>${esc(names(state.from ? [state.from] : t.from).join(', '))}`
-          + `<br>naar ${esc(names(t.to).join(', '))}</div>`;
+        list.innerHTML = `<div class="empty">Nu ${what} van<br>${esc(anyOf(names(state.from ? [state.from] : t.from)))}`
+          + `<br>naar ${esc(anyOf(names(t.to)))}</div>`;
         return;
       }
       list.innerHTML = deps.map(depHtml).join('');
@@ -2258,6 +2259,11 @@
       if (stale) {
         setStatus(`Verouderd — ${Math.round(age / 1000)}s geen verbinding`, false, true);
       }
+    }
+
+    // Any of several stops, the way you'd say it: "Dorpsplein of Markt".
+    function anyOf(list) {
+      return list.length < 2 ? (list[0] || '') : list.slice(0, -1).join(', ') + ' of ' + list[list.length - 1];
     }
 
     function setStatus(text, loading, warn) {
@@ -2307,7 +2313,7 @@
           $('pulse3').classList.add('bad');
         } else {
           const live = shownDeps().filter((d) => state.liveTrips.has(d.journeyId)).length;
-          setStatus(`Bijgewerkt ${hhmm(new Date())}, ${live} live`, false, false);
+          setStatus(`Bijgewerkt om ${hhmm(new Date())}<span class="live-n">${live} live</span>`, false, false);
           $('pulse3').classList.remove('bad');
         }
       } catch (e) {
