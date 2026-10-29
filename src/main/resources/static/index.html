@@ -2050,9 +2050,9 @@
         $('seg-b').textContent = b ? b.name : '';
         paintSwitch(t === b);
       } else {
-        $('dirnote').textContent = `${names(t.from).join(' · ')} → ${names(t.to).join(' · ')}`;
+        $('dirnote').textContent = `${names(t.from).join(', ')} → ${names(t.to).join(', ')}`;
       }
-      $('board-stops').textContent = names(state.from ? [state.from] : t.from).join(' · ');
+      $('board-stops').textContent = names(state.from ? [state.from] : t.from).join(', ');
       paintLineTitle();
     }
 
@@ -2188,7 +2188,7 @@
       const hasRide = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0;
       const trip = hasRide
         ? `${when} → ${esc(addMinutes(late ? d.expectedTime : d.scheduledTime, d.rideMinutes))}`
-          + ` · <span class="ride">rit ${d.rideMinutes} min</span>`
+          + `, <span class="ride">rit ${d.rideMinutes} min</span>`
         : when;
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
@@ -2307,7 +2307,7 @@
           $('pulse3').classList.add('bad');
         } else {
           const live = shownDeps().filter((d) => state.liveTrips.has(d.journeyId)).length;
-          setStatus(`Bijgewerkt ${hhmm(new Date())} · ${live} live`, false, false);
+          setStatus(`Bijgewerkt ${hhmm(new Date())}, ${live} live`, false, false);
           $('pulse3').classList.remove('bad');
         }
       } catch (e) {
