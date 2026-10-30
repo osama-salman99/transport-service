@@ -765,6 +765,9 @@
   </div><!-- #viewport -->
 
   <script>
+    // iOS Safari only applies :active (the pressed look) once some touch listener exists.
+    document.addEventListener('touchstart', function () {}, { passive: true });
+
     // Trams blue, buses red (see the :root comment). drgl says which each departure is; the
     // live-vehicle feed carries only a line number, so the map looks the mode up by line —
     // seeded with the tram lines, and filled in from every board that loads.
