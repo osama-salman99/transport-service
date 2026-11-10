@@ -1,5 +1,6 @@
 package work.osmosis.transport.controller;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,6 +13,7 @@ import work.osmosis.transport.service.OvapiService;
 import java.util.List;
 
 @RestController
+@RequiresPrivilege("transport:view") // Reading the board, its trips and stops.
 public class DepartureController {
 
     private final OvapiService ovapiService;

@@ -1,5 +1,6 @@
 package work.osmosis.transport.controller;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import work.osmosis.transport.service.EtaService;
@@ -13,6 +14,7 @@ import java.util.Map;
  * monitor or scheduled reminder that can't reach the VPS can still see real progress.
  */
 @RestController
+@RequiresPrivilege("transport:view") // Reading the recorder's counters.
 public class RecordingController {
 
     private final TelemetryRecorder recorder;

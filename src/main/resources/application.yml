@@ -121,4 +121,7 @@ transport:
 
 osmosis:
   auth:
+    # This service's privilege prefix: transport:view reads the board, the page needs any transport:*.
+    service: transport
+    app-name: Transport
     public-paths: /manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-light.png,/startup-dark.png

@@ -1,5 +1,6 @@
 package work.osmosis.transport.controller;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@RequiresPrivilege("transport:view") // Reading the live map: vehicle positions and a journey's route.
 public class JourneyController {
 
     private final GtfsRtService gtfsRtService;
