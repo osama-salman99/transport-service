@@ -58,6 +58,9 @@
          at Lindelaan the tram stop and the bus station are a few minutes apart. */
       --bus-blue:  #0d59a8;
       --bus-red:   #e02620;
+      /* Filled behind white text (line badges, chips): deep enough for 4.5:1 in both themes. */
+      --tram-fill: #0d59a8;
+      --bus-fill:  #e02620;
 
       /* Direction colours are deliberately neither blue nor red, so they can never
          be confused with a line's livery. */
@@ -77,7 +80,7 @@
       --chip:      rgba(17, 20, 24, 0.06);
       --text:      #111418;
       --text-soft: #5c636e;
-      --text-mute: #99a0aa;
+      --text-mute: #646b76;
       --rail:      #d9dde3;
       --lake:      #dde8f3;
       --lake-text: #5a7ea3;
@@ -98,6 +101,8 @@
       :root {
         --bus-blue:  #4b93e8;
         --bus-red:   #ff5449;
+        --tram-fill: #2a6fc4;
+        --bus-fill:  #c9302a;
         --to:        #10b981;
         --to-deep:   #047857;
         --away:      #f59e0b;
@@ -111,7 +116,7 @@
         --chip:      rgba(255, 255, 255, 0.07);
         --text:      #f2f4f7;
         --text-soft: #a3aab5;
-        --text-mute: #6d747f;
+        --text-mute: #8a919c;
         --rail:      #2c3139;
         --lake:      #142235;
         --lake-text: #4f6984;
@@ -232,7 +237,7 @@
 
     .iconbtn {
       flex: none;
-      width: 40px; height: 40px;
+      width: 44px; height: 44px;
       display: flex; align-items: center; justify-content: center;
       border: none;
       border-radius: 50%;
@@ -299,6 +304,7 @@
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rstop-hit { fill: transparent; cursor: pointer; }
+    .rbadge-hit { fill: transparent; }
     .rlabel[data-stop] { cursor: pointer; }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
     .rbadge { cursor: pointer; transition: opacity 0.15s; }
@@ -399,7 +405,7 @@
     .dirpill .seg {
       position: relative;
       z-index: 1;
-      padding: 0.55rem 0.5rem;
+      padding: 0.7rem 0.5rem;
       font-size: 0.88rem;
       font-weight: 600;
       color: var(--text-soft);
@@ -445,8 +451,9 @@
        widens it back to every line on the trip, so you can take whichever leaves first. */
     .linechips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
     .linechip {
+      position: relative;
       min-width: 46px;
-      height: 34px;
+      height: 36px;
       padding: 0 0.85rem;
       border: none;
       border-radius: 999px;
@@ -458,6 +465,8 @@
       transition: background-color 0.2s ease, color 0.2s ease;
       cursor: pointer;
     }
+    /* A finger-sized (44pt) tap area round each chip, without making the chips look bigger. */
+    .linechip::after { content: ''; position: absolute; inset: -4px 0; }
     .linechip.on { color: #fff; background: var(--livery, var(--text)); }
     .linechip.all.on { color: var(--bg); }
 
@@ -582,7 +591,7 @@
     }
     .eta-label {
       flex: none;
-      font-size: 0.6rem;
+      font-size: 0.6875rem;
       font-weight: 800;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -638,6 +647,7 @@
     }
     /* A drgl outage is not the same as a quiet evening — warn colour, not muted grey. */
     .empty.outage { color: var(--away); }
+    .warn-ico { display: block; width: 28px; height: 28px; margin: 0 auto 0.5rem; }
 
     .status {
       margin-top: 0.8rem;
@@ -649,7 +659,7 @@
     }
 
     .status.warn { color: var(--away); }
-    .status .live-n { margin-left: 0.9em; }
+    .status .live-n { display: inline-flex; align-items: center; gap: 0.35em; margin-left: 0.9em; }
     .list.stale { opacity: 0.45; transition: opacity 0.25s; }
 
     .spinner {
@@ -805,12 +815,13 @@
     // live-vehicle feed carries only a line number, so the map looks the mode up by line —
     // seeded with the tram lines, and filled in from every board that loads.
     const MODE_COLOUR = {
-      TRAM: { css: 'var(--bus-blue)', light: '#0d59a8', dark: '#4b93e8' },
-      BUS:  { css: 'var(--bus-red)',  light: '#e02620', dark: '#ff5449' },
+      TRAM: { css: 'var(--bus-blue)', fill: 'var(--tram-fill)', light: '#0d59a8', dark: '#4b93e8' },
+      BUS:  { css: 'var(--bus-red)',  fill: 'var(--bus-fill)',  light: '#e02620', dark: '#ff5449' },
     };
     const lineModes = { '4': 'TRAM', '5': 'TRAM' };  // every other tracked line (7, 8, 6) is a bus
     const modeOf = (line) => lineModes[String(line)] || 'BUS';
     const liveryColor = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).css;
+    const liveryFill = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).fill;
     const liveryHex = (mode) => {
       const c = MODE_COLOUR[mode] || MODE_COLOUR.BUS;
       return matchMedia('(prefers-color-scheme: dark)').matches ? c.dark : c.light;
@@ -1302,6 +1313,8 @@
           'data-line': r.line, role: 'button', tabindex: '0',
           'aria-label': `${mode === 'TRAM' ? 'Tram' : 'Bus'} ${r.line}`,
         }, gBadge);
+        // A 44pt tap area round the 24pt-tall badge.
+        el('ellipse', { rx: Math.max(bw / 2 + 4, 22), ry: 22, class: 'rbadge-hit' }, g);
         el('rect', { x: -bw / 2, y: -12, width: bw, height: 24, rx: 12 }, g);
         el('text', {}, g).textContent = r.line;
       }
@@ -1542,7 +1555,7 @@
         }, gStop).textContent = st.label;
         // The stop itself is a button too: its departures, from there alone.
         el('circle', {
-          cx: x, cy: y, r: r + LINE_W, class: 'rstop-hit', 'data-stop': st.code,
+          cx: x, cy: y, r: Math.max(r + LINE_W, 22), class: 'rstop-hit', 'data-stop': st.code,
           role: 'button', tabindex: '0', 'aria-label': `Vertrek vanaf ${st.label}`,
         }, gStop);
       }
@@ -1917,7 +1930,7 @@
     // Location turned down: don't ask again, just fall back to the last direction.
     async function locateFresh() {
       const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
-      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(4000);
+      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(1500);
     }
 
     const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
@@ -2109,7 +2122,7 @@
       box.innerHTML = [
         `<button type="button" class="linechip all${state.line ? '' : ' on'}" data-chip="">Alle</button>`,
         ...lines.map((l) => `<button type="button" class="linechip${state.line === l ? ' on' : ''}"`
-          + ` data-chip="${esc(l)}" style="--livery:${liveryColor(modeOf(l))}">${esc(l)}</button>`),
+          + ` data-chip="${esc(l)}" style="--livery:${liveryFill(modeOf(l))}">${esc(l)}</button>`),
       ].join('');
     }
 
@@ -2201,7 +2214,7 @@
       const m = minsLeft(d);
       const live = state.liveTrips.has(d.journeyId);
       const late = d.delayMinutes > 0;
-      const colour = liveryColor(d.mode);
+      const colour = liveryFill(d.mode);
 
       const when = late
         ? `<span class="strike">${esc(d.scheduledTime)}</span> <span class="late">${esc(d.expectedTime)}</span>`
@@ -2257,7 +2270,7 @@
         // know whether to keep waiting or give up on the app.
         if (state.boardStale) {
           list.innerHTML =
-            `<div class="empty outage">⚠️ Storing<br>` +
+            `<div class="empty outage"><svg class="warn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>Storing<br>` +
             `De actuele vertrektijden zijn tijdelijk niet beschikbaar</div>`;
           return;
         }
@@ -2345,11 +2358,12 @@
         if (state.boardStale) {
           // Reached the server fine, but drgl behind it is down — say so instead of the
           // misleading "0 live" success line.
-          setStatus('Storing — vertrektijden tijdelijk niet beschikbaar', false, true);
+          // An empty board already says it in the list; say it here only over old rows.
+          setStatus(shownDeps().length ? 'Storing — vertrektijden tijdelijk niet beschikbaar' : '', false, true);
           $('pulse3').classList.add('bad');
         } else {
           const live = shownDeps().filter((d) => state.liveTrips.has(d.journeyId)).length;
-          setStatus(`Bijgewerkt om ${hhmm(new Date())}<span class="live-n">${live} live</span>`, false, false);
+          setStatus(`Bijgewerkt om ${hhmm(new Date())}${live ? `<span class="live-n"><i class="live"></i>${live} live</span>` : ''}`, false, false);
           $('pulse3').classList.remove('bad');
         }
       } catch (e) {
