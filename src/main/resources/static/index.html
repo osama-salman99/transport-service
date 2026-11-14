@@ -940,7 +940,24 @@
       if (screen !== 'board') setVehiclePolling(false);
       followHere(screen === 'home');
       if (state.trips.length) setNextUp(screen === 'home');
+      keepAwake(screen === 'board');
     }
+
+    // While a board shows, the screen stays on, so the countdown is still there when you look up
+    // at the stop. The phone drops the lock when the app goes to the background; it is taken
+    // again on return.
+    let wakeLock = null;
+    async function keepAwake(on) {
+      if (!('wakeLock' in navigator)) return;
+      if (!on) { wakeLock?.release().catch(() => {}); wakeLock = null; return; }
+      if (wakeLock || document.hidden) return;
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+        if (state.screen !== 'board') keepAwake(false);
+      } catch (_) { wakeLock = null; /* refused (battery saver): the screen just dims as usual */ }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(state.screen === 'board'); });
 
     // The build tag lives in the always-on version badge (#osmosis-ver, bottom-left), which reads
     // the server-injected version and goes red when this tab is stale — so the old manual ?debug
