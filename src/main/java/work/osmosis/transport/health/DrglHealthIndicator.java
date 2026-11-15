@@ -12,7 +12,7 @@ import work.osmosis.transport.service.OvapiService;
  * quietly empties — indistinguishable from a genuinely quiet evening, with nothing to alert
  * on. This reports how long ago a real scrape last succeeded so a break is visible.
  *
- * <p>Deliberately reports {@link Health#up() UP} even when stale: the vps-health deployer
+ * <p>Deliberately reports {@link Health#up() UP} even when stale: Deploy (the deployer)
  * treats a non-UP {@code /actuator/health} as a failed deploy and auto-rolls-back, so letting
  * a drgl outage mark the service DOWN would roll back a perfectly good build. The
  * {@code stale} detail (and the WARN log in OvapiService) carry the signal instead.
