@@ -1005,11 +1005,8 @@
       // One class toggle per screen. A change of screen runs as the fleet's switch (above):
       // into a board slides in from the right, back to the map from the left. Same-screen calls
       // (e.g. flipping direction on the board) change nothing here.
-      // Opening a board adds a history entry, so the phone's back gesture (or the browser's
-      // back button) returns to the map instead of leaving the app.
-      if (screen === 'board' && state.screen !== 'board') {
-        try { history.pushState({ board: true }, ''); } catch { /* history unavailable */ }
-      }
+      // The app is one page: no screen change adds a history entry, so the phone never offers
+      // a swipe-from-the-edge "back" step. The arrow on the board is the way back to the map.
       const from = state.screen;
       state.screen = screen;
       const toggle = () => {
@@ -2410,14 +2407,7 @@
       setTimeout(() => { if (state.trip?.id === pair && !state.loaded) { flipDir = 0; $('list').classList.remove('reloading'); } }, 1600);
     });
 
-    // The arrow goes through history too, so the entry the board added is used up rather than
-    // left behind for the next back gesture to land on.
-    $('back-dir').addEventListener('click', () => {
-      if (history.state?.board) history.back(); else goHome();
-    });
-    window.addEventListener('popstate', () => {
-      if (state.screen === 'board') goHome();
-    });
+    $('back-dir').addEventListener('click', goHome);
 
     // ── 3. Board ─────────────────────────────────────────────────────────────
     // Minutes until departure, computed the same way the header clock is drawn: floor the
