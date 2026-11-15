@@ -156,11 +156,13 @@
     /* As an iPhone home-screen app with the see-through status bar, iOS 18 lays the page out
        shorter than the screen (812 or 856 of 874, measured on the phone) and cuts off anything
        position:fixed there, which left an empty band under the map. 100vh is the full screen
-       height on iOS, so there the page is placed on the page (absolute) at that height (bottom % counts from the laid-out height).
+       height on iOS, so there the page is placed on the page (absolute) at that height, and the
+       badge is lifted by the same difference (bottom % counts from the laid-out height).
        Scrolling is switched off so the extra height can't scroll. */
     @media (display-mode:standalone) {
       html, body { overflow: hidden; }
       #viewport { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: 100vh; }
+      html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh); }
     }
     .screen {
       position: absolute;
@@ -807,6 +809,9 @@
     html.tx .screen, html.tx .screen-inner, html.tx .list { transition: none !important; }
     html.tx::view-transition-old(root) { display: none; }
     html.tx::view-transition-new(root) { animation: none; }
+    html.tx #osmosis-ver { view-transition-name: tx-badge; }
+    ::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation: none; }
+    ::view-transition-old(tx-badge) { display: none; }
     @keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
     @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
@@ -1028,6 +1033,10 @@
       } catch (_) { wakeLock = null; /* refused (battery saver): the screen just dims as usual */ }
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(state.screen === 'board'); });
+
+    // The build tag lives in the always-on version badge (#osmosis-ver, bottom-left), which reads
+    // the server-injected version and goes red when this tab is stale — so the old manual ?debug
+    // "BUILD v40" badge (hand-bumped, 7 releases behind) was redundant and misleading; removed.
 
     // Close the live map and throw the Leaflet map away. initMap() is guarded by `if (map)
     // return`, and it bakes the stop highlights and the fitBounds viewport from the trip at
@@ -3058,6 +3067,9 @@
     })();
   </script>
 
+  <!-- Build-version badge: its look, tap area and staleness check all come from the shared script. -->
+  <div id="osmosis-ver">@OSMOSIS_VERSION@</div>
+  <script src="https://example.test/osmosis-badge.js"></script>
   <script src="https://example.test/osmosis-fit.js" defer></script>
 </body>
 </html>
