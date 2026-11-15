@@ -47,9 +47,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <!-- What iOS shows while it starts the home-screen app, instead of black: this page's first frame in dark (iOS cannot pick a launch picture by theme). -->
   <link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/startup-dark.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional" rel="stylesheet">
+  <!-- The fonts come from here, not Google, fetched with the page. "optional" with the preload: the first frame waits the moment it takes, and the text never swaps font (and shifts) once drawn. -->
+  <link rel="preload" href="/fonts/inter-v20-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <style>@font-face { font-family: 'Inter'; src: url('/fonts/inter-v20-latin.woff2') format('woff2'); font-weight: 400 800; font-display: optional; }</style>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
