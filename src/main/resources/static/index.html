@@ -49,7 +49,7 @@
   <link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/startup-dark.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -512,8 +512,9 @@
     .linechip.all.on { color: var(--bg); }
 
     .list { display: flex; flex-direction: column; gap: 0.5rem; transition: opacity 0.22s ease, transform 0.22s ease; }
-    /* Cross-fade the board when the direction flips: old lifts+fades out, new fades back in. */
-    .list.reloading { opacity: 0; transform: translateY(8px); }
+    /* A direction flip whose board isn't here yet: the old one stays, dimmed, until the new one
+       slides in over it (the view transition in the script). */
+    .list.reloading { opacity: 0.45; }
 
     .dep {
       display: grid;
@@ -798,6 +799,22 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
+
+    /* Going into a board and back, and flipping its direction, run as view transitions (the
+       fleet's switch, as in Health): the old picture slides 24px away and fades out, the new one
+       slides in from its side once it is ready. Only the pictures move, never the live page, and
+       the version tag keeps a layer of its own that never moves. While one runs, the screens'
+       own CSS slide (kept for phones without view transitions) is off. Reduced motion: the
+       script sets the slide to 0, so it only fades. */
+    html.tx .screen, html.tx .screen-inner, html.tx .list { transition: none !important; }
+    html.tx::view-transition-old(root) { display: none; }
+    html.tx::view-transition-new(root) { animation: none; }
+    html.tx #osmosis-ver { view-transition-name: tx-badge; }
+    ::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation: none; }
+    ::view-transition-old(tx-badge) { display: none; }
+    @keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
+    @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
   </style>
 </head>
 <body>
@@ -924,19 +941,77 @@
     // ── Screens ──────────────────────────────────────────────────────────────
     const DEBUG = location.search.includes('debug');
 
+    // ── Switching what shows ──
+    // The fleet's switch (Health's): hold the old picture until the new one is ready, then the
+    // old slides 24px away and fades out (170 ms) while the new slides in 24px from its own side
+    // (280 ms). Only the transition's pictures move; the live page never does. `parts` are the
+    // [element, name] pairs that slide; the rest of the page changes in place. With `ready`, the
+    // old picture is held (the new one hidden) until it returns true, 700 ms at most.
+    // Without view transitions the change just happens (the screens keep their CSS fade there).
+    const txRules = document.createElement('style');
+    document.head.append(txRules);
+    let txRun = null, txParts = [];
+    function swapViews(dir, parts, update, ready) {
+      if (!document.startViewTransition || document.hidden) { update(); return; }
+      if (txRun) {   // a switch still running ends now, and its pictures are let go
+        txRun.skipTransition();
+        for (const [el] of txParts) el.style.viewTransitionName = '';
+      }
+      txParts = parts;
+      const dx = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : dir * 24;
+      const slide = () => parts.map(([, n]) =>
+        `::view-transition-old(${n}) { --dx:${-dx}px; animation: tx-out 170ms cubic-bezier(.4,0,1,1) both; }
+         ::view-transition-new(${n}) { --dx:${dx}px; animation: tx-in 280ms cubic-bezier(.2,.8,.2,1) both; }`).join('\n');
+      txRules.textContent = ready ? parts.map(([, n]) =>
+        `::view-transition-old(${n}) { animation: tx-hold 900ms both; }
+         ::view-transition-new(${n}) { animation: none; opacity: 0; }`).join('\n') : slide();
+      for (const [el, n] of parts) el.style.viewTransitionName = n;
+      document.documentElement.classList.add('tx');
+      let vt;
+      try {
+        vt = document.startViewTransition(() => {
+          update();
+          if (!ready) return;
+          const t0 = performance.now();
+          const wait = () => {
+            if (vt !== txRun) return;
+            if (ready() || performance.now() - t0 > 700) txRules.textContent = slide();
+            else setTimeout(wait, 16);
+          };
+          wait();
+        });
+      } catch (_) { vt = null; }
+      const done = () => {
+        if (vt && txRun !== vt) return;
+        txRun = null;
+        txRules.textContent = '';
+        for (const [el] of parts) el.style.viewTransitionName = '';
+        document.documentElement.classList.remove('tx');
+      };
+      if (!vt) { done(); update(); return; }
+      txRun = vt;
+      vt.finished.finally(done);
+    }
+
     function show(screen) {
-      // One class toggle per screen; the slide+fade is a plain always-on CSS transition
-      // (see the .screen rules). Same-screen calls (e.g. flipping direction on the board)
-      // are a no-op.
+      // One class toggle per screen. A change of screen runs as the fleet's switch (above):
+      // into a board slides in from the right, back to the map from the left. Same-screen calls
+      // (e.g. flipping direction on the board) change nothing here.
       // Opening a board adds a history entry, so the phone's back gesture (or the browser's
       // back button) returns to the map instead of leaving the app.
       if (screen === 'board' && state.screen !== 'board') {
         try { history.pushState({ board: true }, ''); } catch { /* history unavailable */ }
       }
+      const from = state.screen;
       state.screen = screen;
-      for (const [id, key] of [['s-home','home'], ['s-board','board']]) {
-        $(id).classList.toggle('on', key === screen);
-      }
+      const toggle = () => {
+        for (const [id, key] of [['s-home','home'], ['s-board','board']]) {
+          $(id).classList.toggle('on', key === screen);
+        }
+      };
+      if (from === screen) toggle();
+      else swapViews(screen === 'board' ? 1 : -1, [[$('viewport'), 'tx-page']], toggle,
+        screen === 'board' && !state.loaded ? () => state.loaded || state.screen !== 'board' : null);
       if (screen !== 'board') setVehiclePolling(false);
       followHere(screen === 'home');
       if (state.trips.length) setNextUp(screen === 'home');
@@ -1626,7 +1701,7 @@
 
       box.replaceChildren(svg);
       const lightAt = bakeMelt(svg, gGooFill, gGooEdge, W, H, hereAt && { at: hereAt, g: gHereLit });
-      mapDrawn = { W, H };
+      mapDrawn = { W, H, dark: matchMedia('(prefers-color-scheme: dark)').matches };
       // A new position just moves the glow and its light, instead of building the map again.
       moveHere = hereAt && ((to) => {
         const at = px(to), glow = svg.querySelector('.rhere');
@@ -1955,7 +2030,11 @@
         if (box.clientWidth !== mapDrawn?.W || box.clientHeight !== mapDrawn?.H) redrawMap();
       }).observe(box);
       // The pictures hold the theme's colours, so a theme switch draws the map again.
-      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redrawMap());
+      // Only a real switch: coming back to the app can repeat the theme it already has, and
+      // drawing again then made the map blink.
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+        if (e.matches !== mapDrawn?.dark) redrawMap();
+      });
     }
 
     // ── Where you are ──
@@ -2124,6 +2203,7 @@
           const data = await r.json();
           for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
           nextUp.boards[t.id] = { deps: data.departures || [], stale: !!data.stale, at: Date.now() };
+          boards.set(boardKey(t.id, null), nextUp.boards[t.id]);
         } catch (_) {
           if (!nextUp.boards[t.id]) nextUp.boards[t.id] = { deps: [], failed: true, at: Date.now() };
         }
@@ -2223,11 +2303,21 @@
       rememberDir(trip);
       state.loaded = false;
       state.deps = [];
-      // When flipping in place we keep the old board (dimmed by .reloading) and let the new
-      // one fade in over it; only a fresh entry from the trip list shows "Laden…".
-      if (!animate) {
+      const known = cachedBoard(id, from);
+      if (known) {
+        // Seen a moment ago: show it now; load() below refreshes it in place.
+        state.deps = known.deps;
+        state.boardStale = known.stale;
+        state.fetchedWall = known.at;
+        state.loaded = true;
+        render();
+        setStatus(`Bijgewerkt om ${hhmm(new Date(known.at))}`, false, false);
+      } else if (!animate) {
+        // When flipping in place we keep the old board (dimmed by .reloading) until the new one
+        // slides in over it; only a fresh entry from the map shows "Laden…".
         $('list').innerHTML = '<div class="empty">Laden…</div>';
         $('linechips').innerHTML = '';
+        setStatus('', false, false);
       }
       paintTrip();
       show('board');
@@ -2293,19 +2383,22 @@
       $('seg-b').classList.toggle('on', right);
     }
 
-    let swapping = false;
     $('dirpill').addEventListener('click', () => {
-      if (!state.trip?.pair || swapping) return;   // ignore taps mid-swap
-      swapping = true;
-      paintSwitch(!$('dirpill').classList.contains('right'));   // slide the thumb right away
-      $('list').classList.add('reloading');     // dim the old board
-      // Load the other direction once the thumb has moved; render() clears .reloading when the
-      // new board arrives (fallback clears it if the fetch stalls).
-      setTimeout(() => {
-        openTrip(state.trip.pair, true);
-        swapping = false;
-      }, 190);
-      setTimeout(() => $('list').classList.remove('reloading'), 1600);
+      if (!state.trip?.pair) return;
+      const pair = state.trip.pair;
+      // The new direction's board slides in from the side the thumb moves to.
+      const dir = $('dirpill').classList.contains('right') ? -1 : 1;
+      if (cachedBoard(pair, null)) {
+        // Fetched a moment ago (the board prefetches its return trip): switch at once.
+        swapViews(dir, [[$('linechips'), 'tx-chips'], [$('list'), 'tx-list']], () => openTrip(pair, true));
+        return;
+      }
+      paintSwitch(dir > 0);                    // slide the thumb right away
+      $('list').classList.add('reloading');    // dim the old board until the new one is here
+      flipDir = dir;
+      openTrip(pair, true);
+      // If the fetch stalls, the old board comes back up (the error path clears it too).
+      setTimeout(() => { if (state.trip?.id === pair && !state.loaded) { flipDir = 0; $('list').classList.remove('reloading'); } }, 1600);
     });
 
     // The arrow goes through history too, so the entry the board added is used up rather than
@@ -2476,6 +2569,30 @@
     // one on screen.
     let seq = 0;
 
+    // Every board fetched lately, by trip and stop, so opening one (or flipping to the other
+    // direction) shows its departures in the first frame; the fetch then brings it up to date
+    // in place. The countdowns are worked out from each departure's time, so a board a few
+    // seconds old still counts right.
+    const boards = new Map();
+    const BOARD_FRESH = 45_000;
+    const boardKey = (id, from) => id + '|' + (from || '');
+    function cachedBoard(id, from) {
+      const b = boards.get(boardKey(id, from));
+      return b && Date.now() - b.at < BOARD_FRESH ? b : null;
+    }
+    async function prefetchBoard(id) {
+      if (!id || cachedBoard(id, null)) return;
+      try {
+        const r = await fetch(`/api/board?trip=${encodeURIComponent(id)}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const data = await r.json();
+        for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
+        boards.set(boardKey(id, null), { deps: data.departures || [], stale: !!data.stale, at: Date.now() });
+      } catch (_) { /* the flip just waits for its own fetch */ }
+    }
+    // A direction flip whose board had to be fetched: when it arrives it slides in (-1 or 1).
+    let flipDir = 0;
+
     async function load() {
       // Only the board screen shows departures. The 15s interval runs the whole time the app
       // is open, so without this it would keep hitting /api/board (and drgl behind it) while
@@ -2502,8 +2619,15 @@
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
         state.fetchedWall = Date.now();
         state.loaded = true;
+        boards.set(boardKey(trip, from), { deps: state.deps, stale: state.boardStale, at: state.fetchedWall });
 
-        render();
+        if (flipDir) {
+          const dir = flipDir;
+          flipDir = 0;
+          swapViews(dir, [[$('linechips'), 'tx-chips'], [$('list'), 'tx-list']], render);
+        } else render();
+        // The other direction is one tap away on the switch: have it ready.
+        if (state.trip?.pair) prefetchBoard(state.trip.pair);
         $('list').classList.remove('stale');
         if (state.boardStale) {
           // Reached the server fine, but drgl behind it is down — say so instead of the
@@ -2518,9 +2642,9 @@
         }
       } catch (e) {
         if (mine !== seq) return;
-        // A failed load right after a direction-swap must still reveal the list: the swap sets
-        // #list to .reloading (opacity 0) and only render() clears it, which this path never
-        // reaches — without this the last board (or the error below) stays invisible for ~1.6s.
+        // A failed load right after a direction-swap must still undim the list: the swap sets
+        // #list to .reloading and only render() clears it, which this path never reaches.
+        flipDir = 0;
         $('list').classList.remove('reloading');
         // Keep the last board up — a stale board beats a blank one; the staleness
         // pass dims it and says so if this keeps failing.
@@ -2535,6 +2659,7 @@
     // ── Live map ─────────────────────────────────────────────────────────────
     let leafletPromise = null;
     let map = null;
+    let mapTiles = null;   // the map's street tiles: opening waits (briefly) for them to arrive
     let vehicleTimer = null;
     const busMarkers = {};
     const prevPos = {};
@@ -2652,7 +2777,7 @@
       if (map) return;
       $('maploading')?.remove();
       map = L.map('map-el', { zoomControl: true });
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      mapTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
@@ -2797,7 +2922,10 @@
 
     $('toggle-map').addEventListener('click', async () => {
       state.mapOpen = !state.mapOpen;
-      $('board-body').classList.toggle('show-map', state.mapOpen);
+      const fresh = state.mapOpen && !map;
+      // A map drawn for the first time fades in once its streets are there (below), so it never
+      // shows as an empty grey box filling in tile by tile; the list stays until then.
+      if (!fresh) $('board-body').classList.toggle('show-map', state.mapOpen);
       syncBoardInert();
       $('toggle-map').setAttribute('aria-label', state.mapOpen ? 'Terug naar lijst' : 'Live kaart');
       $('toggle-map').querySelector('svg').innerHTML = state.mapOpen
@@ -2808,14 +2936,24 @@
           + '<path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h7"/>'
         : '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
       if (!state.mapOpen) { state.focusTrip = null; clearRoute(); return; }  // list keeps polling
+      const reveal = () => { if (state.mapOpen) $('board-body').classList.add('show-map'); };
       try {
         await loadLeaflet();
         initMap();
         map.invalidateSize();
+        if (fresh) {
+          const tiles = mapTiles;
+          await new Promise((done) => {
+            tiles.once('load', done);
+            setTimeout(done, 900);   // a slow tile server: show what has arrived
+          });
+          reveal();
+        }
         await refreshVehicles();
       } catch (_) {
         const box = $('maploading');
         if (box) box.textContent = 'Kaart kon niet laden';
+        reveal();
       }
     });
 
@@ -2906,7 +3044,10 @@
         state.trips = trips;
         $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
         show('home'); // always start on the map
-        redrawMap();   // now that the stops are known, a known position can be placed
+        // Now that the stops are known, a known position can be placed. Only then: drawing the
+        // map again for nothing swapped its pictures and made it blink as the app opened.
+        const spot = hereOnMap();
+        if (spot && !moveHere?.(spot)) redrawMap();
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
       }
