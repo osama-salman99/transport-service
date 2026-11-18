@@ -678,8 +678,8 @@
     }
 
     .cnt.soon { color: var(--away); }
+    /* Solid, never pulsing: a number that fades to 40% is unreadable half the time, just when it matters. */
     .cnt.now  { color: var(--bus-red); }
-    .cnt.now .n { animation: breathe 1.4s ease-in-out infinite; }
     .cnt.gone { color: var(--text-mute); }
     .cnt.gone .n { font-size: 1.15rem; }
     /* Far-out departures show a clock time (HH:MM), rendered smaller than the big
