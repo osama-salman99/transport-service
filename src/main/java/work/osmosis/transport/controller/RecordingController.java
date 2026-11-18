@@ -10,8 +10,7 @@ import java.util.Map;
 
 /**
  * Read-only introspection for the ETA pipeline: how much training data has been recorded, and
- * which ETA model is currently answering. Public and un-walled like the board, so an external
- * monitor or scheduled reminder that can't reach the VPS can still see real progress.
+ * which ETA model is currently answering. Behind the login like the board (transport:view).
  */
 @RestController
 @RequiresPrivilege("transport:view") // Reading the recorder's counters.
