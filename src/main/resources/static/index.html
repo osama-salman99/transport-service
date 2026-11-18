@@ -299,15 +299,23 @@
     #nextup {
       flex: none;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px;
       padding: 4px 16px 48px;
     }
     @media (max-height: 699px) { #nextup { display: none; } }
+    /* One full-width row per trip: where to and where from on the left, the next departures you can
+       still make on the right, the first large in the colour of when to leave. */
     .nx {
-      display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
-      min-width: 0; min-height: 72px;
-      padding: 10px 12px;
+      display: grid;
+      grid-column: 1 / -1;
+      /* The cards share the page's columns, so their departures start on one line. */
+      grid-template-columns: subgrid;
+      grid-template-areas: "name deps" "from deps";
+      align-items: center;
+      column-gap: 12px; row-gap: 2px;
+      min-width: 0; min-height: 60px;
+      padding: 9px 14px;
       border: none; border-radius: 14px;
       background: var(--surface);
       box-shadow: 0 1px 3px rgba(16,24,40,0.08);
@@ -316,15 +324,34 @@
       -webkit-tap-highlight-color: transparent;
       transition: transform 0.12s ease;
     }
-    .nx:active { transform: scale(0.97); }
+    .nx:active { transform: scale(0.98); }
     .nx:disabled { cursor: default; }
     .nx-name {
-      max-width: 100%;
-      font-size: 0.8rem; font-weight: 600; color: var(--text-soft);
+      grid-area: name;
+      min-width: 0;
+      font-size: 0.95rem; font-weight: 600;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .nx-deps { display: flex; gap: 10px; min-height: 28px; align-items: center; }
-    .nx-dep { display: inline-flex; align-items: center; gap: 6px; font-size: 0.95rem; font-weight: 600; white-space: nowrap; }
+    /* Everything in the row sits on one baseline: the badges' numbers, the minutes and their units. */
+    .nx-deps { grid-area: deps; display: flex; gap: 12px; align-items: baseline; }
+    /* A departure's baseline is its minutes' (the badge just centres beside them), so the minutes of
+       both departures and the small unit share one baseline. */
+    .nx-dep b { align-self: center; }
+    .nx-dep .nx-when { line-height: 28px; }
+    .nx-dep.later .nx-when { line-height: 24px; }
+    .nx-dep { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.9rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .nx-dep.later { color: var(--text-soft); font-weight: 500; }
+    .nx-dep.later b { min-width: 24px; height: 24px; border-radius: 7px; font-size: 0.75rem; }
+    .nx-dep.first .nx-when { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.03em; }
+    .nx-dep.first small { margin-left: 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0; color: var(--text-soft); }
+    .nx-dep.first.soon .nx-when { color: var(--away); }
+    .nx-dep.first.now .nx-when { color: var(--bus-red); }
+    /* Where the first one leaves from, and the walk there. */
+    .nx-from { grid-area: from; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.78rem; font-weight: 500; color: var(--text-soft); }
+    .nx-stop { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .nx-from .walk { margin-left: 0; font-size: 0.78rem; }
+    .nx.fresh .nx-deps, .nx.fresh .nx-from { animation: nxfresh 0.25s ease-out; }
+    @keyframes nxfresh { from { opacity: 0.2; } }
     .nx-dep b {
       min-width: 28px; height: 28px; padding: 0 6px;
       display: inline-flex; align-items: center; justify-content: center;
@@ -332,7 +359,6 @@
       background: var(--livery); color: #fff;
       font-size: 0.82rem; font-weight: 700;
     }
-    .nx-dep.later { color: var(--text-soft); font-weight: 500; }
     .nx-none { font-size: 0.85rem; color: var(--text-mute); }
     .nx-none.bad { color: var(--away); }
     /* On its own layer: painted behind the moving map, it was redrawn every frame (3 ms a frame). */
@@ -860,8 +886,8 @@
     <div id="homemap"></div>
     <!-- The next departures where you are, so the glance needs no tap. A tap opens that board. -->
     <nav id="nextup" aria-label="Eerstvolgende vertrekken">
-      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span></button>
-      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span></button>
+      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
+      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
     </nav>
     </div>
   </section>
@@ -2233,7 +2259,7 @@
     // ── Next departures under the map ───────────────────────────────────────
     // One card per pair of trips (Lindelaan and Molendijk), each showing the direction you'd
     // take from where you are (or the one used last) and its next two departures.
-    const nextUp = { boards: {}, timer: null, html: '' };
+    const nextUp = { boards: {}, timer: null, html: '', inner: [] };
     function nextUpTrips() {
       const seen = new Set(), out = [];
       for (const t of state.trips) {
@@ -2266,6 +2292,10 @@
       drawNextUp();
       openingReady();
     }
+    // The departures a card offers: those you can still reach (all, without a walking time).
+    function catchable(b) {
+      return b.deps.filter((d) => minsLeft(d) >= 0 && urgency(minsLeft(d), walkMins(d.stopCode)) !== 'missed');
+    }
     function drawNextUp() {
       const trips = nextUpTrips();
       if (!trips.length) return;
@@ -2274,28 +2304,61 @@
       const cards = trips.map((t) => {
         const b = nextUp.boards[t.id];
         const title = dup ? `${shortName(t.from[0])} → ${t.name.replace(/^Naar /, '')}` : t.name;
-        let body;
+        let body = '', from = '&nbsp;';
         if (!b) body = '';
         else if (b.failed || (b.stale && !b.deps.length)) body = '<span class="nx-none bad">Storing</span>';
         else {
-          const next = b.deps.filter((d) => minsLeft(d) >= 0).slice(0, 2);
+          // The first one you can still make leads, large, in the colour of when to leave; the
+          // line under it says where it leaves from and how long the walk there is.
+          const next = catchable(b).slice(0, 2);
           body = next.length
             ? next.map((d, i) => {
-                const m = minsLeft(d);
-                const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime) : `${m} min`;
-                return `<span class="nx-dep${i ? ' later' : ''}" style="--livery:${liveryFill(d.mode)}"><b>${esc(d.lineNumber)}</b>${when}</span>`;
+                const m = minsLeft(d), walk = walkMins(d.stopCode);
+                const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime)
+                  : i ? `${m} min` : `${m}<small>min</small>`;
+                return `<span class="nx-dep${i ? ' later' : ` first ${urgency(m, walk)}`}" style="--livery:${liveryFill(d.mode)}"><b>${esc(d.lineNumber)}</b><span class="nx-when">${when}</span></span>`;
               }).join('')
             : '<span class="nx-none">Geen vertrek</span>';
+          if (next.length) {
+            const walk = walkMins(next[0].stopCode);
+            from = `<span class="nx-stop">${esc(next[0].stopName)}</span>`
+              + (walk ? `<span class="walk">${WALK_ICON}${walk} min<span class="vh"> lopen</span></span>` : '');
+          }
         }
         const label = b && !b.failed ? `${title}: ${next2Label(b)}` : title;
-        return `<button type="button" class="nx" data-trip="${esc(t.id)}" aria-label="${esc(label)}">`
-          + `<span class="nx-name">${esc(title)}</span><span class="nx-deps">${body}</span></button>`;
-      }).join('');
-      if (cards !== nextUp.html) { $('nextup').innerHTML = cards; nextUp.html = cards; }
+        return { id: t.id, label, name: esc(title), deps: body, from };
+      });
+      const key = cards.map((c) => c.id).join('|');
+      const box = $('nextup');
+      const shown = [...box.querySelectorAll('.nx[data-trip]')];
+      if (nextUp.html !== key || shown.length !== cards.length) {
+        // New cards (first fill, or the direction you'd take changed): build them.
+        box.innerHTML = cards.map((c) => `<button type="button" class="nx" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
+          + `<span class="nx-name">${c.name}</span><span class="nx-deps">${c.deps}</span><span class="nx-from">${c.from}</span></button>`).join('');
+        nextUp.html = key;
+        nextUp.inner = cards.map((c) => c.deps + c.from);
+        return;
+      }
+      // Same cards: change only the figures, in place (the button stays under a finger), and let
+      // the new ones fade in rather than swap in one frame.
+      cards.forEach((c, i) => {
+        const el = shown[i];
+        el.setAttribute('aria-label', c.label);
+        if (nextUp.inner[i] === c.deps + c.from) return;
+        el.querySelector('.nx-deps').innerHTML = c.deps;
+        el.querySelector('.nx-from').innerHTML = c.from;
+        el.classList.remove('fresh');
+        void el.offsetWidth;
+        el.classList.add('fresh');
+        nextUp.inner[i] = c.deps + c.from;
+      });
     }
     function next2Label(b) {
-      const next = b.deps.filter((d) => minsLeft(d) >= 0).slice(0, 2);
-      return next.map((d) => `lijn ${d.lineNumber} over ${Math.max(0, minsLeft(d))} min`).join(', ') || 'geen vertrek';
+      const next = catchable(b).slice(0, 2);
+      return next.map((d) => {
+        const walk = walkMins(d.stopCode);
+        return `lijn ${d.lineNumber} over ${Math.max(0, minsLeft(d))} min vanaf ${d.stopName}${walk ? `, ${walk} min lopen` : ''}`;
+      }).join(', ') || 'geen vertrek';
     }
     function setNextUp(on) {
       clearInterval(nextUp.timer);
