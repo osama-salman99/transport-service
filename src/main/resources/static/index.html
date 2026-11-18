@@ -581,6 +581,25 @@
       text-overflow: ellipsis;
     }
 
+    /* How long the walk to this stop is, from where you are: a muted icon and its minutes. */
+    .walk {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      margin-left: auto;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      font-variant-numeric: tabular-nums;
+    }
+    .perron + .walk { margin-left: 0.45rem; }
+    .walk svg { width: 15px; height: 15px; }
+    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* A departure you can't reach on foot any more steps back; it stays listed (the position may be rough). */
+    .dep.missed { opacity: 0.5; }
+    .cnt.missed { color: var(--text-mute); }
+
     /* Which platform to stand on. Only bus stations (Lindelaan, Molendijk) report one,
        so this chip only shows up on buses leaving from there. */
     .perron {
@@ -1026,7 +1045,8 @@
       else swapViews(screen === 'board' ? 1 : -1, [[$('viewport'), 'tx-page']], toggle,
         screen === 'board' && !state.loaded ? () => state.loaded || state.screen !== 'board' : null);
       if (screen !== 'board') setVehiclePolling(false);
-      followHere(screen === 'home');
+      // The map follows you (asking the first time); a board only when location is already allowed.
+      followHere(screen === 'home' || (screen === 'board' && geoGranted));
       if (state.trips.length) setNextUp(screen === 'home');
       keepAwake(screen === 'board');
     }
@@ -2064,7 +2084,7 @@
         // Our own timer too: while the permission prompt is open, the browser's timeout waits.
         const t = setTimeout(() => resolve(here), timeoutMs + 500);
         navigator.geolocation.getCurrentPosition(
-          (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; done(here); },
+          (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; geoGranted = true; done(here); },
           () => done(null),
           { maximumAge: HERE_FRESH_MS, timeout: timeoutMs },
         );
@@ -2082,6 +2102,25 @@
       }
       return best;
     }
+
+    // Walking to a stop: the straight line to it made 30% longer for the streets, at 5 km/h (the
+    // pace route planners assume), in whole minutes; 0 means you're at the stop. Only near the
+    // stops (within 1.5 km: further away you're not walking there) and from a position the phone
+    // gave lately or is still following; otherwise null, and the board looks as it always did.
+    const WALK_KMH = 5, WALK_DETOUR = 1.3, WALK_MAX_KM = 1.5, WALK_FRESH_MS = 5 * 60_000;
+    function walkMins(code) {
+      if (!here || (hereWatch == null && Date.now() - here.at > WALK_FRESH_MS)) return null;
+      const km = kmTo([code]);
+      if (!(km <= WALK_MAX_KM)) return null;
+      const m = km * WALK_DETOUR / WALK_KMH * 60;
+      return m < 1 ? 0 : Math.ceil(m);
+    }
+    // Whether location is already allowed: the board follows you only then (it never asks).
+    let geoGranted = false;
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
+      geoGranted = p.state === 'granted';
+      p.addEventListener?.('change', () => { geoGranted = p.state === 'granted'; });
+    }).catch(() => {});
 
     // Location turned down: don't ask again, just fall back to the last direction.
     async function locateFresh() {
@@ -2176,9 +2215,12 @@
       // sharpens it within seconds, and each sharper one redraws the glow.
       hereWatch = navigator.geolocation.watchPosition((pos) => {
         here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
+        geoGranted = true;
         const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
         if (!moved) return;
         hereDrawn = here;
+        // On a board: only the walking times change; the map catches up when it shows again.
+        if (state.screen === 'board') { mapDirty = true; refreshWalks(); return; }
         if (nextUp.timer) pollNextUp();
         const spot = hereOnMap();
         if (!(spot && moveHere?.(spot)) && (spot || moveHere)) redrawMap();
@@ -2425,12 +2467,32 @@
       Math.floor(epochMs / 60_000) - Math.floor(Date.now() / 60_000);
     const minsLeft = (d) => minsFromEpoch(d.expectedEpochMs);
 
-    function urgency(m) {
+    // How soon you must act. With a walking time it is about leaving: red = go now (or run),
+    // amber = leave within 3 minutes, 'missed' = it leaves before you could get there. Without
+    // one it is about the departure itself, as before.
+    function urgency(m, walk) {
       if (m < GONE_BELOW) return 'gone';
+      if (walk) {
+        const spare = m - walk;
+        if (spare < -1) return 'missed';
+        if (spare <= 0) return 'now';
+        if (spare <= 3) return 'soon';
+        return '';
+      }
       if (m <= 2) return 'now';
       if (m <= 7) return 'soon';
       return '';
     }
+    const walkOf = (el) => (el.dataset.walk === '' || el.dataset.walk == null ? null : Number(el.dataset.walk));
+
+    // The walking times shown, by stop: a new position redraws the board only when one changes.
+    let walksShown = '';
+    const walkKey = () => [...new Set(state.deps.map((d) => d.stopCode))].map((c) => c + walkMins(c)).join();
+    function refreshWalks() {
+      if (state.screen === 'board' && state.loaded && walkKey() !== walksShown) render();
+    }
+    const WALK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="4" r="2" fill="currentColor"/>'
+      + '<path d="M9.5 21.5 11.5 14l2.5 2.5V21.5M7 12.5l1.2-4 3.6-1.3 2.4 3.3 3.3 1.3M11.5 14l1-5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
     function countHtml(m, when) {
       if (m < GONE_BELOW) return '<span class="n">Weg</span>';
@@ -2482,7 +2544,13 @@
       // Live-location ETA (an ML estimate of when the bus actually reaches your stop), shown only
       // on rows with a live bus — the only rows it can apply to. Until the model is trained it is
       // null and reads "N/A". It's a distinct, labelled line so it never crowds the countdown.
-      const etaHtml = live ? etaLine(d.etaMinutes) : '';
+      // Shown once there is a value: until a model is trained the server sends null, and a row of
+      // "N/A" on every live departure only took room.
+      const etaHtml = live && d.etaMinutes != null ? etaLine(d.etaMinutes) : '';
+      const walk = walkMins(d.stopCode);
+      const urg = urgency(m, walk);
+      const walkHtml = walk
+        ? `<span class="walk">${WALK_ICON}${walk} min<span class="vh"> lopen</span></span>` : '';
       // When you'd get there, and how long the ride takes (boarding stop to the stop you get
       // off, from the timetable). A late vehicle arrives late too, so count from the live time.
       const hasRide = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0;
@@ -2491,13 +2559,13 @@
           + `<span class="ride">rit ${d.rideMinutes} min</span>`
         : when;
       return `
-        <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
+        <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}${urg === 'missed' ? ' missed' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
           <span class="badge">${esc(d.lineNumber)}</span>
           <span class="dep-mid">
             <span class="dep-stop">
               ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
-              ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
+              ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}${walkHtml}
             </span>
             <span class="dep-dest">${esc(d.destination)}</span>
             <span class="dep-sub">${trip}</span>
@@ -2505,7 +2573,7 @@
               ? `<span class="dep-sub alight">Uitstappen: ${esc(d.alightName)}</span>` : ''}
             ${etaHtml}
           </span>
-          <span class="cnt ${urgency(m)}" data-epoch="${d.expectedEpochMs}" data-when="${esc(d.expectedTime)}">${countHtml(m, d.expectedTime)}</span>
+          <span class="cnt ${urg}" data-epoch="${d.expectedEpochMs}" data-when="${esc(d.expectedTime)}" data-walk="${walk ?? ''}">${countHtml(m, d.expectedTime)}</span>
         </${tag}>`;
     }
 
@@ -2531,6 +2599,7 @@
         return;
       }
       list.innerHTML = deps.map(depHtml).join('');
+      walksShown = walkKey();
     }
 
     function tick() {
@@ -2539,10 +2608,12 @@
         const m = minsFromEpoch(Number(el.dataset.epoch));
         const next = countHtml(m, el.dataset.when);
         if (el.innerHTML !== next) el.innerHTML = next;
-        const u = urgency(m);
+        const u = urgency(m, walkOf(el));
         el.classList.toggle('now', u === 'now');
         el.classList.toggle('soon', u === 'soon');
         el.classList.toggle('gone', u === 'gone');
+        el.classList.toggle('missed', u === 'missed');
+        el.closest('.dep')?.classList.toggle('missed', u === 'missed');
       });
       staleness();
     }
