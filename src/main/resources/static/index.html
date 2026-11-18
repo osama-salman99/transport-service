@@ -783,6 +783,9 @@
       }
     }
 
+    /* Leaflet's zoom buttons are 30px: finger-sized here (by id, as its stylesheet loads after this one). */
+    #map-el .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+
     .leaflet-popup-content {
       font-family: 'Inter', sans-serif;
       font-size: 0.85rem;
@@ -796,7 +799,7 @@
       border-radius: 6px !important;
       color: var(--text) !important;
       font-family: 'Inter', sans-serif !important;
-      font-size: 10px !important;
+      font-size: 11px !important;
       font-weight: 700 !important;
       padding: 2px 6px !important;
       white-space: nowrap !important;
@@ -2738,7 +2741,13 @@
         // Give the CDN a deadline: a hung fetch would otherwise leave the toggle spinning on
         // "Kaart laden…" forever with no error to fall through to.
         const timer = setTimeout(() => reject(new Error('leaflet timeout')), LEAFLET_TIMEOUT_MS);
-        js.onload = () => { clearTimeout(timer); resolve(); };
+        // Both the script and its stylesheet must be in: a map built before the stylesheet arrives
+        // measures each stop label as a full-width block and puts it ~150 px left of its stop.
+        let left = 2;
+        const one = () => { if (--left === 0) { clearTimeout(timer); resolve(); } };
+        css.onload = one;
+        css.onerror = () => { clearTimeout(timer); reject(new Error('leaflet css')); };
+        js.onload = one;
         js.onerror = () => { clearTimeout(timer); reject(new Error('leaflet')); };
         document.head.appendChild(js);
       // Drop the cached rejected promise so a later map open can retry rather than fail instantly.
@@ -2754,24 +2763,27 @@
       return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
     }
 
+    // The marker is a 44pt square to tap (a finger's size); the bus inside it is drawn smaller.
+    const MARKER_HIT = 44;
     function busIcon(line, brg, colour, dim) {
       const rot = brg ?? 0;
-      const size = dim ? 26 : 36;
+      const size = dim ? 28 : 36;
+      const inset = (MARKER_HIT - size) / 2;
       return L.divIcon({
         html: `
-          <div style="position:relative;width:${size}px;height:${size}px;transform:rotate(${rot}deg);opacity:${dim ? 0.5 : 1}">
+          <div style="position:absolute;left:${inset}px;top:${inset}px;width:${size}px;height:${size}px;transform:rotate(${rot}deg);opacity:${dim ? 0.5 : 1}">
             <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;
               border-left:5px solid transparent;border-right:5px solid transparent;
               border-bottom:8px solid ${colour};opacity:${brg != null ? 1 : 0}"></div>
             <div style="width:${size}px;height:${size}px;border-radius:50%;background:${colour};color:#fff;
               display:flex;align-items:center;justify-content:center;font-weight:800;
-              font-size:${dim ? 10 : 12}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
+              font-size:${dim ? 11 : 13}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
               font-family:'Inter',sans-serif">
               <span style="display:inline-block;transform:rotate(${-rot}deg)">${esc(line)}</span>
             </div>
           </div>`,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
+        iconSize: [MARKER_HIT, MARKER_HIT],
+        iconAnchor: [MARKER_HIT / 2, MARKER_HIT / 2],
         popupAnchor: [0, -size / 2 - 6],
         className: '',
       });
