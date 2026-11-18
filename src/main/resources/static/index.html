@@ -2485,12 +2485,20 @@
       ].join('');
     }
 
+    // Narrowing to a line slides the list the way the chips run (a chip to the right comes in from
+    // the right), as the direction switch does; the chips themselves just change their highlight.
     $('linechips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-chip]');
       if (!chip) return;
-      state.line = chip.dataset.chip || null;
-      paintLineTitle();
-      render();
+      const next = chip.dataset.chip || null;
+      if (next === state.line) return;
+      const order = [...$('linechips').querySelectorAll('[data-chip]')].map((c) => c.dataset.chip || null);
+      const dir = order.indexOf(next) > order.indexOf(state.line) ? 1 : -1;
+      swapViews(dir, [[$('list'), 'tx-list']], () => {
+        state.line = next;
+        paintLineTitle();
+        render();
+      });
     });
 
     // The departures the board shows: all of them, or just the chosen line's.
