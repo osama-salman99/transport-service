@@ -379,7 +379,8 @@
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
     .rstop-hit { fill: transparent; cursor: pointer; }
     .rbadge-hit { fill: transparent; }
-    .rlabel[data-stop] { cursor: pointer; }
+    /* A stop's name opens it like its dot does (the plain .rlabel rule below lets taps through). */
+    .rlabel[data-stop] { cursor: pointer; pointer-events: auto; }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
     .rbadge { cursor: pointer; transition: opacity 0.15s; }
     .rbadge rect { stroke: var(--bg); stroke-width: 2.5px; }
