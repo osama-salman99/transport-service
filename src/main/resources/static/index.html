@@ -361,6 +361,8 @@
     }
     .nx-none { font-size: 0.85rem; color: var(--text-mute); }
     .nx-none.bad { color: var(--away); }
+    .nx .nx-deps { transition: opacity 0.25s; }
+    .nx.old .nx-deps { opacity: 0.45; }
     /* On its own layer: painted behind the moving map, it was redrawn every frame (3 ms a frame). */
     #homemap::before { content: ''; position: absolute; inset: 0; background-image: var(--map-wash); will-change: transform; }
     #homemap svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -2278,6 +2280,9 @@
     }
     async function pollNextUp() {
       if (!nextUpVisible() || !state.trips.length) { openingReady(); return; }
+      // When it was last tried, not when it last worked: a failing fetch waits its 15 s too,
+      // instead of going again on every tick of the clock.
+      nextUp.tried = Date.now();
       const trips = nextUpTrips();
       drawNextUp();
       await Promise.all(trips.map(async (t) => {
@@ -2308,6 +2313,9 @@
         const b = nextUp.boards[t.id];
         const title = dup ? `${shortName(t.from[0])} → ${t.name.replace(/^Naar /, '')}` : t.name;
         let body = '', from = '&nbsp;';
+        // Times that could not be refreshed for a while (offline, signed out) fade, and the line
+        // under them says so instead of where they leave from.
+        const old = !!b && !b.failed && Date.now() - b.at > STALE_AFTER;
         if (!b) body = '';
         else if (b.failed || (b.stale && !b.deps.length)) body = '<span class="nx-none bad">Storing</span>';
         else {
@@ -2327,16 +2335,17 @@
             from = `<span class="nx-stop">${esc(next[0].stopName)}</span>`
               + (walk ? `<span class="walk">${WALK_ICON}${walk} min<span class="vh"> lopen</span></span>` : '');
           }
+          if (old) from = '<span class="nx-none bad">Verouderd</span>';
         }
-        const label = b && !b.failed ? `${title}: ${next2Label(b)}` : title;
-        return { id: t.id, label, name: esc(title), deps: body, from };
+        const label = b && !b.failed ? `${title}: ${next2Label(b)}${old ? ', verouderd' : ''}` : title;
+        return { id: t.id, label, name: esc(title), deps: body, from, old };
       });
       const key = cards.map((c) => c.id).join('|');
       const box = $('nextup');
       const shown = [...box.querySelectorAll('.nx[data-trip]')];
       if (nextUp.html !== key || shown.length !== cards.length) {
         // New cards (first fill, or the direction you'd take changed): build them.
-        box.innerHTML = cards.map((c) => `<button type="button" class="nx" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
+        box.innerHTML = cards.map((c) => `<button type="button" class="nx${c.old ? ' old' : ''}" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
           + `<span class="nx-name">${c.name}</span><span class="nx-deps">${c.deps}</span><span class="nx-from">${c.from}</span></button>`).join('');
         nextUp.html = key;
         nextUp.inner = cards.map((c) => c.deps + c.from);
@@ -2347,6 +2356,7 @@
       cards.forEach((c, i) => {
         const el = shown[i];
         el.setAttribute('aria-label', c.label);
+        el.classList.toggle('old', c.old);
         if (nextUp.inner[i] === c.deps + c.from) return;
         el.querySelector('.nx-deps').innerHTML = c.deps;
         el.querySelector('.nx-from').innerHTML = c.from;
@@ -2370,8 +2380,7 @@
       pollNextUp();
       nextUp.timer = setInterval(() => {
         // The counts move on every minute; the boards are fetched again every 15 s.
-        const t = Math.max(0, ...Object.values(nextUp.boards).map((b) => b.at));
-        if (Date.now() - t >= POLL_MS) pollNextUp(); else drawNextUp();
+        if (Date.now() - (nextUp.tried || 0) >= POLL_MS) pollNextUp(); else drawNextUp();
       }, 1_000);
     }
     $('nextup').addEventListener('click', (e) => {
