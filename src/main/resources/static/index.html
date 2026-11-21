@@ -2203,7 +2203,7 @@
     // Location turned down: don't ask again, just fall back to the last direction.
     async function locateFresh() {
       const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
-      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(1500);
+      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(1000);
     }
 
     const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
@@ -2441,14 +2441,30 @@
     $('nextup').addEventListener('touchstart', () => {}, { passive: true });
     document.addEventListener('visibilitychange', () => setNextUp(state.screen === 'home' && !document.hidden));
 
+    // Asking the phone where you are can take a moment (a GPS that is still waking up). Say so
+    // at once, with the tapped line kept lit, instead of a tap that seems to do nothing; and
+    // give up after about 1.5 s, opening the direction used last.
     let opening = false;
+    async function locateForTap(line) {
+      opening = true;
+      const sub = $('homesub'), was = sub.innerHTML;
+      const say = setTimeout(() => {
+        sub.innerHTML = '<span class="spinner"></span>Locatie zoeken…';
+        if (line) hotLine(line);
+      }, 150);
+      try { await locateFresh(); } finally {
+        clearTimeout(say);
+        opening = false;
+        sub.innerHTML = was;
+        hotLine(null);
+      }
+    }
     async function openLine(line) {
       const r = ROUTES.find((x) => x.line === line);
       if (!r || !tripById(r.trip) || opening) return;
       let trip = tripById(r.trip);
       if (trip.pair) {
-        opening = true;
-        try { await locateFresh(); } finally { opening = false; }
+        await locateForTap(line);
         trip = nearerEnd(trip);
       }
       // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
@@ -2465,8 +2481,7 @@
       if (!trip || opening) return;
       let pick = trip;
       if (trip.pair) {
-        opening = true;
-        try { await locateFresh(); } finally { opening = false; }
+        await locateForTap(null);
         pick = nearerEnd(trip, trip);
       }
       state.line = null;
