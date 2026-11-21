@@ -746,6 +746,31 @@
     .empty.outage { color: var(--away); }
     .warn-ico { display: block; width: 28px; height: 28px; margin: 0 auto 0.5rem; }
 
+    /* Signed out (the sign-in ran out): one card over either screen, with the way back in. */
+    .signedout {
+      position: fixed; z-index: 60;
+      left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 44px);
+      max-width: 480px; margin: 0 auto;
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 8px 8px 14px;
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 4px 24px rgba(16,24,40,0.18);
+      color: var(--text); font-size: 0.92rem; font-weight: 600;
+    }
+    .signedout[hidden] { display: none; }
+    .signedout svg { flex: none; width: 20px; height: 20px; color: var(--away); }
+    .signedout span { flex: 1; min-width: 0; }
+    .signedout button {
+      flex: none; min-height: 44px; padding: 0 16px;
+      border: none; border-radius: 10px;
+      background: var(--text); color: var(--bg);
+      font: inherit; font-weight: 600; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: opacity 0.12s ease;
+    }
+    .signedout button:active { opacity: 0.75; }
+
     .status {
       margin-top: 0.8rem;
       text-align: center;
@@ -928,6 +953,12 @@
 
   </div><!-- #viewport -->
 
+  <div id="signedout" class="signedout" role="alert" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>
+    <span>Afgemeld</span>
+    <button type="button" id="relogin">Opnieuw inloggen</button>
+  </div>
+
   <script>
     // iOS Safari only applies :active (the pressed look) once some touch listener exists.
     document.addEventListener('touchstart', function () {}, { passive: true });
@@ -978,6 +1009,24 @@
     };
 
     const $ = (id) => document.getElementById(id);
+
+    // Every call to the server. When the sign-in has run out, the login wall answers with a
+    // redirect to the login page; followed, that ends in a refused cross-site request that
+    // looked like "Geen verbinding". Not followed, it is told apart and said (as Home Control
+    // does), with a button that loads the page again, which goes through the login.
+    let signedOut = false;
+    function api(url) {
+      return fetch(url, { cache: 'no-store', redirect: 'manual' }).then((r) => {
+        if (r.type === 'opaqueredirect' || r.status === 401) {
+          signedOut = true;
+          $('signedout').hidden = false;
+          throw new Error('signed out');
+        }
+        return r;
+      });
+    }
+    $('relogin').addEventListener('click', () => location.reload());
+    $('relogin').addEventListener('touchstart', () => {}, { passive: true });
     const esc = (s) => String(s ?? '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -2287,7 +2336,7 @@
       drawNextUp();
       await Promise.all(trips.map(async (t) => {
         try {
-          const r = await fetch(`/api/board?trip=${encodeURIComponent(t.id)}`, { cache: 'no-store' });
+          const r = await api(`/api/board?trip=${encodeURIComponent(t.id)}`);
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const data = await r.json();
           for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
@@ -2744,7 +2793,7 @@
     async function prefetchBoard(id) {
       if (!id || cachedBoard(id, null)) return;
       try {
-        const r = await fetch(`/api/board?trip=${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const r = await api(`/api/board?trip=${encodeURIComponent(id)}`);
         if (!r.ok) return;
         const data = await r.json();
         for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
@@ -2765,8 +2814,8 @@
 
       try {
         const [bRes, vRes] = await Promise.all([
-          fetch(`/api/board?trip=${encodeURIComponent(trip)}${from ? `&from=${encodeURIComponent(from)}` : ''}`, { cache: 'no-store' }),
-          fetch('/api/vehicles', { cache: 'no-store' }).catch(() => null),
+          api(`/api/board?trip=${encodeURIComponent(trip)}${from ? `&from=${encodeURIComponent(from)}` : ''}`),
+          api('/api/vehicles').catch(() => null),
         ]);
         if (!bRes.ok) throw new Error('HTTP ' + bRes.status);
         const data = await bRes.json();
@@ -2810,7 +2859,7 @@
         // Keep the last board up — a stale board beats a blank one; the staleness
         // pass dims it and says so if this keeps failing.
         if (!state.loaded) {
-          $('list').innerHTML = '<div class="empty">Geen verbinding</div>';
+          $('list').innerHTML = `<div class="empty">${signedOut ? 'Afgemeld' : 'Geen verbinding'}</div>`;
           setStatus('Kon vertrektijden niet laden', false, true);
           $('pulse3').classList.add('bad');
         }
@@ -2865,9 +2914,7 @@
         routeTripId = tripId;                 // claim it now so a stale fetch can bail
         routePoints = null;
         try {
-          const res = await fetch(
-            `/api/journey/shape?id=${encodeURIComponent(tripId)}&date=${encodeURIComponent(date || ymd())}`,
-            { cache: 'no-store' });
+          const res = await api(`/api/journey/shape?id=${encodeURIComponent(tripId)}&date=${encodeURIComponent(date || ymd())}`);
           if (!res.ok) { if (tripId === routeTripId) clearRoute(); return; }
           const data = await res.json();
           if (tripId !== routeTripId) return;  // a newer tap won the race
@@ -2996,7 +3043,7 @@
       if (state.screen !== 'board' || document.hidden || !state.trip) return;
       let vehicles;
       try {
-        const res = await fetch('/api/vehicles', { cache: 'no-store' });
+        const res = await api('/api/vehicles');
         if (!res.ok) return;
         vehicles = await res.json();
       } catch (_) { return; /* the map is a bonus; the board is the product */ }
@@ -3201,12 +3248,12 @@
         let stops, trips;
         try {
           [stops, trips] = await Promise.all(['/api/stops', '/api/trips'].map(async (u) => {
-            const r = await fetch(u, { cache: 'no-store' });
+            const r = await api(u);
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
           }));
         } catch (_) {
-          $('homesub').textContent = 'Kon ritten niet laden — opnieuw proberen…';
+          $('homesub').textContent = signedOut ? 'Afgemeld' : 'Kon ritten niet laden — opnieuw proberen…';
           openingReady();
           return; // stay un-booted; a retry (backoff / online / visibility) will try again
         }
