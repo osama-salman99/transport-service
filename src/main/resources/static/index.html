@@ -2163,12 +2163,14 @@
       try { return tripById(localStorage.getItem(dirKey(trip))) || trip; } catch (_) { return trip; }
     }
 
-    function nearerEnd(trip) {
+    // `unknown` is what to open without a usable location: the last direction for a line or a
+    // card, the trip itself for a tapped stop (its departures, not the way you went last time).
+    function nearerEnd(trip, unknown = lastDir(trip)) {
       const back = trip.pair && tripById(trip.pair);
       if (!back) return trip;
-      if (!here) return lastDir(trip);
+      if (!here) return unknown;
       const a = kmTo(trip.from), b = kmTo(back.from);
-      if (Math.min(a, b) > NEAR_KM) return lastDir(trip);
+      if (Math.min(a, b) > NEAR_KM) return unknown;
       return b < a ? back : trip;
     }
 
@@ -2406,7 +2408,7 @@
       if (trip.pair) {
         opening = true;
         try { await locateFresh(); } finally { opening = false; }
-        pick = nearerEnd(trip);
+        pick = nearerEnd(trip, trip);
       }
       state.line = null;
       openTrip(pick.id, false, pick === trip ? code : null);
