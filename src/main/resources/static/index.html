@@ -2874,7 +2874,10 @@
         // Keep the last board up — a stale board beats a blank one; the staleness
         // pass dims it and says so if this keeps failing.
         if (!state.loaded) {
-          $('list').innerHTML = `<div class="empty">${signedOut ? 'Afgemeld' : 'Geen verbinding'}</div>`;
+          // The server answered with an error: the phone is online, so "Geen verbinding" would send the
+          // person checking their wifi for nothing.
+          const why = signedOut ? 'Afgemeld' : /^HTTP /.test(e.message) ? 'Server geeft geen antwoord' : 'Geen verbinding';
+          $('list').innerHTML = `<div class="empty">${why}</div>`;
           setStatus('Kon vertrektijden niet laden', false, true);
           $('pulse3').classList.add('bad');
         }
