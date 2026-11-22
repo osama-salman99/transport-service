@@ -506,6 +506,9 @@
       transition: color 0.25s ease;
     }
     .dirpill .seg.on { color: var(--text); }
+    /* Pressed look the moment a finger lands: the side you'd switch to lights up. */
+    .dirpill:active .seg:not(.on) { color: var(--text); transition-duration: 60ms; }
+    .dirpill:active { background: color-mix(in srgb, var(--text) 8%, var(--chip)); }
     .dirpill .thumb {
       position: absolute;
       top: 3px; bottom: 3px; left: 3px;
@@ -560,6 +563,7 @@
     .linechip::after { content: ''; position: absolute; inset: -4px 0; }
     .linechip.on { color: #fff; background: var(--livery, var(--text)); }
     .linechip.all.on { color: var(--bg); }
+    .linechip:active:not(.on) { color: var(--text); background: color-mix(in srgb, var(--text) 14%, var(--chip)); transition-duration: 60ms; }
 
     .list { display: flex; flex-direction: column; gap: 0.5rem; transition: opacity 0.22s ease, transform 0.22s ease; }
     /* A direction flip whose board isn't here yet: the old one stays, dimmed, until the new one
