@@ -314,10 +314,10 @@
     #nextup {
       flex: none;
       display: grid;
-      /* The departures' column starts as wide as two departures of a one- or two-digit line usually are, and
-         only ever widens (drawNextUp keeps its widest), so the trip names beside it never jump when the
-         figures change. */
-      grid-template-columns: minmax(0, 1fr) minmax(max(11.5rem, var(--nx-deps-w, 0px)), auto);
+      /* The departures' column starts as wide as two departures usually get (a three-digit line with two-digit
+         minutes, 214 px with the card's padding) and only ever widens (drawNextUp keeps its widest), so the
+         trip names beside it never jump when the figures change. */
+      grid-template-columns: minmax(0, 1fr) minmax(max(13.375rem, var(--nx-deps-w, 0px)), auto);
       gap: 8px;
       padding: 4px 16px 48px;
     }
