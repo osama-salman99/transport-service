@@ -1048,6 +1048,10 @@
         return r;
       });
     }
+    // Why a call failed, in the three ways that need different things from you: signed out (sign in
+    // again), no connection (check the phone's network), or the server answering with an error or
+    // nonsense (nothing to do but wait). fetch() only rejects with a TypeError when nothing came back.
+    const failure = (e) => (signedOut ? 'signedout' : e instanceof TypeError ? 'offline' : 'server');
     $('relogin').addEventListener('click', () => location.reload());
     $('relogin').addEventListener('touchstart', () => {}, { passive: true });
     const esc = (s) => String(s ?? '')
@@ -2365,8 +2369,8 @@
           for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
           nextUp.boards[t.id] = { deps: data.departures || [], stale: !!data.stale, at: Date.now() };
           boards.set(boardKey(t.id, null), nextUp.boards[t.id]);
-        } catch (_) {
-          if (!nextUp.boards[t.id]) nextUp.boards[t.id] = { deps: [], failed: true, at: Date.now() };
+        } catch (e) {
+          if (!nextUp.boards[t.id]?.deps.length) nextUp.boards[t.id] = { deps: [], failed: failure(e), at: Date.now() };
         }
       }));
       drawNextUp();
@@ -2389,6 +2393,8 @@
         // under them says so instead of where they leave from.
         const old = !!b && !b.failed && Date.now() - b.at > STALE_AFTER;
         if (!b) body = '';
+        else if (b.failed === 'offline') body = '<span class="nx-none bad">Geen verbinding</span>';
+        else if (b.failed === 'signedout') body = '<span class="nx-none bad">Afgemeld</span>';
         else if (b.failed || (b.stale && !b.deps.length)) body = '<span class="nx-none bad">Storing</span>';
         else {
           // The first one you can still make leads, large, in the colour of when to leave; the
@@ -2804,7 +2810,8 @@
       // without the boardStale term the dot would flicker back to green 1s after each fetch.
       $('pulse3').classList.toggle('bad', stale || state.boardStale || !state.loaded);
       if (stale) {
-        setStatus(`Verouderd — ${Math.round(age / 1000)}s geen verbinding`, false, true);
+        const why = { signedout: 'afgemeld', server: 'server geeft geen antwoord' }[state.failWhy] || 'geen verbinding';
+        setStatus(`Verouderd — ${Math.round(age / 1000)}s ${why}`, false, true);
       }
     }
 
@@ -2873,6 +2880,7 @@
         state.boardStale = !!data.stale;
         state.liveTrips = new Set(vehicles.map((v) => v.tripId));
         state.fetchedWall = Date.now();
+        state.failWhy = null;
         state.loaded = true;
         boards.set(boardKey(trip, from), { deps: state.deps, stale: state.boardStale, at: state.fetchedWall });
 
@@ -2897,6 +2905,7 @@
         }
       } catch (e) {
         if (mine !== seq) return;
+        state.failWhy = failure(e);
         // A failed load right after a direction-swap must still undim the list: the swap sets
         // #list to .reloading and only render() clears it, which this path never reaches.
         flipDir = 0;
@@ -2906,7 +2915,7 @@
         if (!state.loaded) {
           // The server answered with an error: the phone is online, so "Geen verbinding" would send the
           // person checking their wifi for nothing.
-          const why = signedOut ? 'Afgemeld' : /^HTTP /.test(e.message) ? 'Server geeft geen antwoord' : 'Geen verbinding';
+          const why = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord', offline: 'Geen verbinding' }[state.failWhy];
           $('list').innerHTML = `<div class="empty">${why}</div>`;
           setStatus('Kon vertrektijden niet laden', false, true);
           $('pulse3').classList.add('bad');
@@ -3300,8 +3309,9 @@
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
           }));
-        } catch (_) {
-          $('homesub').textContent = signedOut ? 'Afgemeld' : 'Kon ritten niet laden — opnieuw proberen…';
+        } catch (e) {
+          $('homesub').textContent = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord — opnieuw proberen…',
+            offline: 'Geen verbinding — opnieuw proberen…' }[failure(e)];
           openingReady();
           return; // stay un-booted; a retry (backoff / online / visibility) will try again
         }
