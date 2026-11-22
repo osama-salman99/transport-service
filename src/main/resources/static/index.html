@@ -1054,6 +1054,7 @@
       return (early || fetch(url, { cache: 'no-store', redirect: 'manual' })).then((r) => {
         if (r.type === 'opaqueredirect' || r.status === 401) {
           signedOut = true;
+          window.osmosisSnap?.forget();
           $('signedout').hidden = false;
           throw new Error('signed out');
         }
@@ -2385,12 +2386,17 @@
         try {
           const r = await api(`/api/board?trip=${encodeURIComponent(t.id)}`);
           if (!r.ok) throw new Error('HTTP ' + r.status);
-          const data = await r.json();
+          const text = await r.text();
+          const data = JSON.parse(text);
+          window.osmosisSnap?.keep('board:' + t.id, JSON.stringify({ at: Date.now(), body: text }));
+          if (nextUp.boards[t.id]?.kept) await window.osmosisStartDone;
           for (const d of data.departures || []) lineModes[d.lineNumber] = d.mode;
           nextUp.boards[t.id] = { deps: data.departures || [], stale: !!data.stale, at: Date.now() };
           boards.set(boardKey(t.id, null), nextUp.boards[t.id]);
         } catch (e) {
-          if (!nextUp.boards[t.id]?.deps.length) nextUp.boards[t.id] = { deps: [], failed: failure(e), at: Date.now() };
+          // Departures kept from an earlier opening are not shown to a phone that turns out to be signed out.
+          const had = nextUp.boards[t.id];
+          if (!had?.deps.length || (had.kept && signedOut)) nextUp.boards[t.id] = { deps: [], failed: failure(e), at: Date.now() };
         }
       }));
       nextUp.inflight--;
@@ -2524,11 +2530,17 @@
     }
     // The departures' column keeps the widest it has been, so a shorter figure never pulls it in and
     // moves the names beside it (they end in "…" where they're long).
+    // Measured in the next frame, when the page is laid out anyway: measuring at once forced a layout of the whole
+    // page while it was still being read (10 ms of the opening).
     function keepDepsWidth(box) {
-      // The column itself, not the figures in it: the cards' own padding is part of it too.
-      if (box.querySelector('.nx.ghost')) return;
-      const w = Math.ceil(parseFloat(getComputedStyle(box).gridTemplateColumns.split(' ')[1]) || 0);
-      if (w > (nextUp.depsW || 0)) { nextUp.depsW = w; box.style.setProperty('--nx-deps-w', w + 'px'); }
+      if (nextUp.measuring) return;
+      nextUp.measuring = requestAnimationFrame(() => {
+        nextUp.measuring = 0;
+        // The column itself, not the figures in it: the cards' own padding is part of it too.
+        if (box.querySelector('.nx.ghost')) return;
+        const w = Math.ceil(parseFloat(getComputedStyle(box).gridTemplateColumns.split(' ')[1]) || 0);
+        if (w > (nextUp.depsW || 0)) { nextUp.depsW = w; box.style.setProperty('--nx-deps-w', w + 'px'); }
+      });
     }
     function next2Label(b) {
       const next = catchable(b).slice(0, 2);
@@ -3379,24 +3391,35 @@
 
     (async () => {
       let booted = false;
-      async function boot() {
-        if (booted) return;
-        let stops, trips;
-        try {
-          [stops, trips] = await Promise.all(['/api/stops', '/api/trips'].map(async (u) => {
-            const r = await api(u);
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
-          }));
-        } catch (e) {
-          $('homesub').textContent = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord — opnieuw proberen…',
-            offline: 'Geen verbinding — opnieuw proberen…' }[failure(e)];
-          openingReady();
-          return; // stay un-booted; a retry (backoff / online / visibility) will try again
+      // Opened from the home screen, the last answers are drawn at once (the fleet's osmosisSnap): the stops and
+      // trips as they were (kept for a week; they rarely change), and the departures only from a board fetched in
+      // the last few minutes, each worked out again from the clock, without the ones that have left. A card with
+      // nothing left to show stays a placeholder until its fresh answer is in. The fresh answers follow as usual.
+      const snap = window.osmosisSnap;
+      const CONFIG_KEEP_MS = 7 * 864e5, BOARD_KEEP_MS = 5 * 60_000;
+      let kept = null;
+      try {
+        const ks = snap?.get('stops', CONFIG_KEEP_MS), kt = snap?.get('trips', CONFIG_KEEP_MS);
+        if (ks && kt) kept = { ks, kt, stops: JSON.parse(ks), trips: JSON.parse(kt) };
+      } catch (_) { kept = null; }
+      function keptBoards() {
+        for (const t of nextUpTrips()) {
+          try {
+            const k = JSON.parse(snap.get('board:' + t.id, BOARD_KEEP_MS) || 'null');
+            const data = k && JSON.parse(k.body);
+            if (!data || typeof k.at !== 'number') continue;
+            const b = { deps: data.departures || [], stale: !!data.stale, at: k.at, kept: true };
+            if (!catchable(b).length) continue;
+            for (const d of b.deps) lineModes[d.lineNumber] = d.mode;
+            nextUp.boards[t.id] = b;
+          } catch (_) { /* a broken entry is simply not drawn */ }
         }
+      }
+      function start(stops, trips, fromKept) {
         booted = true;
         state.stops = stops;
         state.trips = trips;
+        if (fromKept) keptBoards();
         $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
         show('home'); // always start on the map
         // Now that the stops are known, a known position can be placed. Only then: drawing the
@@ -3405,13 +3428,51 @@
         if (spot && !moveHere?.(spot)) redrawMap();
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
+        if (fromKept) snap.drawn();
+      }
+      if (kept) {
+        try { start(kept.stops, kept.trips, true); } catch (_) { booted = false; kept = null; }   // not usable: as before
+      }
+      async function boot() {
+        if (booted && !kept) return;
+        let st, tt, stops, trips;
+        try {
+          [st, tt] = await Promise.all(['/api/stops', '/api/trips'].map(async (u) => {
+            const r = await api(u);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+          }));
+          [stops, trips] = [JSON.parse(st), JSON.parse(tt)];
+        } catch (e) {
+          if (booted) return; // drawn from what was kept; the boards say if they can't be refreshed
+          $('homesub').textContent = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord — opnieuw proberen…',
+            offline: 'Geen verbinding — opnieuw proberen…' }[failure(e)];
+          openingReady();
+          return; // stay un-booted; a retry (backoff / online / visibility) will try again
+        }
+        snap?.keep('stops', st);
+        snap?.keep('trips', tt);
+        if (booted) {
+          // Drawn from what was kept: only a real change is drawn, once the opening is over.
+          const same = st === kept.ks && tt === kept.kt;
+          kept = null;
+          if (same) return;
+          await window.osmosisStartDone;
+          state.stops = stops;
+          state.trips = trips;
+          drawNextUp();
+          redrawMap();
+          return;
+        }
+        start(stops, trips, false);
       }
       // Retry startup with capped backoff so a transient blip on the very first /api/stops
       // fetch doesn't leave the app permanently dead — the online/visibilitychange recovery
       // handlers only run once the board screen is reached, which a failed startup never does.
-      for (let attempt = 0; attempt < 6 && !booted; attempt++) {
+      // Drawn from what was kept, the fresh stops and trips are still asked for (and retried the same way).
+      for (let attempt = 0; attempt < 6 && (!booted || kept); attempt++) {
         await boot();
-        if (!booted) await new Promise((r) => setTimeout(r, Math.min(1500 * 2 ** attempt, 15000)));
+        if (!booted || kept) await new Promise((r) => setTimeout(r, Math.min(1500 * 2 ** attempt, 15000)));
       }
       // If it still hasn't come up, re-attempt whenever the tab regains focus or the net returns.
       if (!booted) {
