@@ -2525,8 +2525,9 @@
     // The departures' column keeps the widest it has been, so a shorter figure never pulls it in and
     // moves the names beside it (they end in "…" where they're long).
     function keepDepsWidth(box) {
-      let w = 0;
-      for (const d of box.querySelectorAll('.nx:not(.ghost) .nx-deps')) w = Math.max(w, Math.ceil(d.getBoundingClientRect().width));
+      // The column itself, not the figures in it: the cards' own padding is part of it too.
+      if (box.querySelector('.nx.ghost')) return;
+      const w = Math.ceil(parseFloat(getComputedStyle(box).gridTemplateColumns.split(' ')[1]) || 0);
       if (w > (nextUp.depsW || 0)) { nextUp.depsW = w; box.style.setProperty('--nx-deps-w', w + 'px'); }
     }
     function next2Label(b) {
