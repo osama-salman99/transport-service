@@ -7,13 +7,14 @@
   <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
   <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
   <!-- The first screen's data is asked for here, before anything else loads: the stops, the trips and the two
-       boards under the map (the ones shown last time), all at once instead of the boards waiting for the trips.
-       The page takes each answer once (api() below); anything it doesn't use is dropped. -->
+       boards under the map (the ones shown last time, or on a first opening the first two trips), all at once
+       instead of the boards waiting for the trips. The page takes each answer once (api() below); anything it
+       doesn't use is dropped. -->
   <script>
   (function () {
     var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = [];
     ['/api/stops', '/api/trips'].forEach(function (u) { b[u] = fetch(u, o); });
-    try { if (matchMedia('(min-height: 700px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || []; } } catch (e) {}
+    try { if (matchMedia('(min-height: 700px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || ['to-lindelaan', 'dorp-molendijk']; } } catch (e) {}
     ids.slice(0, 2).forEach(function (id) {
       if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); }
     });
