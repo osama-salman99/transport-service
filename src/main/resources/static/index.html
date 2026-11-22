@@ -314,7 +314,10 @@
     #nextup {
       flex: none;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      /* The departures' column starts as wide as two departures of a one- or two-digit line usually are, and
+         only ever widens (drawNextUp keeps its widest), so the trip names beside it never jump when the
+         figures change. */
+      grid-template-columns: minmax(0, 1fr) minmax(max(11.5rem, var(--nx-deps-w, 0px)), auto);
       gap: 8px;
       padding: 4px 16px 48px;
     }
@@ -365,7 +368,11 @@
     .nx-from { grid-area: from; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.78rem; font-weight: 500; color: var(--text-soft); }
     .nx-stop { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .nx-from .walk { margin-left: 0; font-size: 0.78rem; }
-    .nx.fresh .nx-deps, .nx.fresh .nx-from { animation: nxfresh 0.25s ease-out; }
+    /* Only what really changed fades in: a different departure, or a card that went from one state to another.
+       The same departure counting down just changes its number. */
+    .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { animation: nxfresh 0.25s ease-out; }
+    /* Two digits' room, so "9" and "10" take the same width and nothing beside them moves. */
+    .nx-n { display: inline-block; min-width: 2ch; text-align: right; }
     @keyframes nxfresh { from { opacity: 0.2; } }
     .nx-dep b {
       min-width: 28px; height: 28px; padding: 0 6px;
@@ -2348,7 +2355,8 @@
     // ── Next departures under the map ───────────────────────────────────────
     // One card per pair of trips (Lindelaan and Molendijk), each showing the direction you'd
     // take from where you are (or the one used last) and its next two departures.
-    const nextUp = { boards: {}, timer: null, html: '', inner: [] };
+    const nextUp = { boards: {}, timer: null, html: '' };
+    const RETURN_REFRESH_MS = 30_000;
     function nextUpTrips() {
       const seen = new Set(), out = [];
       for (const t of state.trips) {
@@ -2368,9 +2376,9 @@
       // instead of going again on every tick of the clock.
       nextUp.tried = Date.now();
       const trips = nextUpTrips();
-      // While these fetches run, cards whose figures are too old keep them as they are (see
-      // drawNextUp): after a while away every remembered departure has passed, and redrawing
-      // them would flash "Geen vertrek" until the fresh answer came in.
+      // While these fetches run, the cards show their remembered departures worked out from the
+      // clock, not "Verouderd"; a card whose every remembered departure has left keeps what it
+      // shows (see drawNextUp), rather than flash "Geen vertrek" until the fresh answer is in.
       nextUp.inflight = (nextUp.inflight || 0) + 1;
       drawNextUp();
       await Promise.all(trips.map(async (t) => {
@@ -2401,26 +2409,28 @@
       const cards = trips.map((t) => {
         const b = nextUp.boards[t.id];
         const title = dup ? `${shortName(t.from[0])} → ${t.name.replace(/^Naar /, '')}` : t.name;
-        let body = '', from = '&nbsp;';
+        let none = '', deps = [], from = '&nbsp;';
         // Times that could not be refreshed for a while (offline, signed out) fade, and the line
-        // under them says so instead of where they leave from.
-        const old = !!b && !b.failed && Date.now() - b.at > STALE_AFTER;
-        if (!b) body = '';
-        else if (b.failed === 'offline') body = '<span class="nx-none bad">Geen verbinding</span>';
-        else if (b.failed === 'signedout') body = '<span class="nx-none bad">Afgemeld</span>';
-        else if (b.failed || (b.stale && !b.deps.length)) body = '<span class="nx-none bad">Storing</span>';
+        // under them says so instead of where they leave from. Not while a fresh answer is on its
+        // way (coming back to the app): the figures are worked out from the clock meanwhile.
+        const old = !!b && !b.failed && Date.now() - b.at > STALE_AFTER && !nextUp.inflight;
+        let next = [];
+        if (!b) none = '';
+        else if (b.failed === 'offline') none = '<span class="nx-none bad">Geen verbinding</span>';
+        else if (b.failed === 'signedout') none = '<span class="nx-none bad">Afgemeld</span>';
+        else if (b.failed || (b.stale && !b.deps.length)) none = '<span class="nx-none bad">Storing</span>';
         else {
           // The first one you can still make leads, large, in the colour of when to leave; the
           // line under it says where it leaves from and how long the walk there is.
-          const next = catchable(b).slice(0, 2);
-          body = next.length
-            ? next.map((d, i) => {
-                const m = minsLeft(d), walk = walkMins(d.stopCode);
-                const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime)
-                  : i ? `${m} min` : `${m}<small>min</small>`;
-                return `<span class="nx-dep${i ? ' later' : ` first ${urgency(m, walk)}`}" style="--livery:${liveryFill(d.mode)}"><b>${esc(d.lineNumber)}</b><span class="nx-when">${when}</span></span>`;
-              }).join('')
-            : '<span class="nx-none">Geen vertrek</span>';
+          next = catchable(b).slice(0, 2);
+          deps = next.map((d, i) => {
+            const m = minsLeft(d), walk = walkMins(d.stopCode);
+            const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime)
+              : i ? `<span class="nx-n">${m}</span> min` : `<span class="nx-n">${m}</span><small>min</small>`;
+            return { key: `${d.journeyId}|${d.lineNumber}`, cls: `nx-dep${i ? ' later' : ` first ${urgency(m, walk)}`}`,
+              livery: liveryFill(d.mode), line: esc(d.lineNumber), when };
+          });
+          if (!deps.length) none = '<span class="nx-none">Geen vertrek</span>';
           if (next.length) {
             const walk = walkMins(next[0].stopCode);
             from = `<span class="nx-stop">${esc(next[0].stopName)}</span>`
@@ -2428,9 +2438,15 @@
           }
           if (old) from = '<span class="nx-none bad">Verouderd</span>';
         }
+        // Back after a long time away, every remembered departure may have left: the card keeps what it
+        // shows until the fresh answer is in, rather than flash "Geen vertrek" for a moment.
+        const hold = !!b && !b.failed && !deps.length && !!nextUp.inflight;
         const label = b && !b.failed ? `${title}: ${next2Label(b)}${old ? ', verouderd' : ''}` : title;
-        return { id: t.id, label, name: esc(title), deps: body, from, old, ghost: !b };
+        return { id: t.id, label, name: esc(title), none, deps, from, old, hold, ghost: !b };
       });
+      const depHtml = (d, fresh) => `<span class="${d.cls}${fresh ? ' fresh' : ''}" data-k="${esc(d.key)}" style="--livery:${d.livery}">`
+        + `<b>${d.line}</b><span class="nx-when">${d.when}</span></span>`;
+      const depsHtml = (c) => c.none || c.deps.map((d) => depHtml(d, false)).join('');
       const key = cards.map((c) => c.id).join('|');
       // Remembered for the next opening, whose first lines ask for these two boards straight away.
       if (key !== nextUp.saved) {
@@ -2442,28 +2458,76 @@
       if (nextUp.html !== key || shown.length !== cards.length) {
         // New cards (first fill, or the direction you'd take changed): build them.
         box.innerHTML = cards.map((c) => `<button type="button" class="nx${c.old ? ' old' : ''}${c.ghost ? ' ghost' : ''}" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
-          + `<span class="nx-name">${c.name}</span><span class="nx-deps">${c.deps}</span><span class="nx-from">${c.from}</span></button>`).join('');
+          + `<span class="nx-name">${c.name}</span><span class="nx-deps">${depsHtml(c)}</span><span class="nx-from">${c.from}</span></button>`).join('');
         nextUp.html = key;
-        nextUp.inner = cards.map((c) => c.deps + c.from);
+        keepDepsWidth(box);
         return;
       }
-      // Same cards: change only the figures, in place (the button stays under a finger), and let
-      // the new ones fade in rather than swap in one frame.
+      // Same cards: change only what changed, in place (the button stays under a finger). A departure
+      // that is still the same one only gets its new number; a different one fades in; so does a card
+      // that changes state (departures, none, an error).
+      let changed = false;
       cards.forEach((c, i) => {
         const el = shown[i];
-        if (c.old && nextUp.inflight) return;
+        if (c.hold) return;
         el.setAttribute('aria-label', c.label);
         el.classList.toggle('old', c.old);
         // The first figures in a placeholder simply show (the opening brings them in); later ones fade.
         const first = el.classList.contains('ghost') && !c.ghost;
         el.classList.toggle('ghost', c.ghost);
-        if (nextUp.inner[i] === c.deps + c.from) return;
-        el.querySelector('.nx-deps').innerHTML = c.deps;
-        el.querySelector('.nx-from').innerHTML = c.from;
-        el.classList.remove('fresh');
-        if (!first) { void el.offsetWidth; el.classList.add('fresh'); }
-        nextUp.inner[i] = c.deps + c.from;
+        const box2 = el.querySelector('.nx-deps'), fromEl = el.querySelector('.nx-from');
+        const slots = [...box2.children];
+        let lead = false;   // the leading departure is a different one: where it leaves from may fade too
+        if (!c.none && slots.length === c.deps.length && slots.every((x) => x.dataset.k)) {
+          c.deps.forEach((d, j) => {
+            const x = slots[j];
+            if (x.dataset.k === d.key) {
+              if (x.className !== d.cls) x.className = d.cls;
+              if (x.style.getPropertyValue('--livery') !== d.livery) x.style.setProperty('--livery', d.livery);
+              const w = x.querySelector('.nx-when');
+              if (w.innerHTML !== d.when) { w.innerHTML = d.when; changed = true; }
+            } else if (x.querySelector('b').innerHTML === d.line && x.style.getPropertyValue('--livery') === d.livery) {
+              // Another departure of the same line: the badge stays, only the time fades in.
+              x.dataset.k = d.key;
+              x.className = d.cls;
+              const w = x.querySelector('.nx-when');
+              w.innerHTML = d.when;
+              fade(w, !first);
+              if (j === 0) lead = true;
+              changed = true;
+            } else {
+              x.outerHTML = depHtml(d, !first);
+              if (j === 0) lead = true;
+              changed = true;
+            }
+          });
+        } else {
+          const html = depsHtml(c);
+          if (box2.innerHTML !== html) {
+            box2.innerHTML = html;
+            fade(box2, !first);
+            lead = true;
+            changed = true;
+          }
+        }
+        if (fromEl.innerHTML !== c.from) {
+          fromEl.innerHTML = c.from;
+          fade(fromEl, lead && !first);
+          changed = true;
+        }
       });
+      if (changed) keepDepsWidth(box);
+    }
+    function fade(el, on) {
+      el.classList.remove('fresh');
+      if (on) { void el.offsetWidth; el.classList.add('fresh'); }
+    }
+    // The departures' column keeps the widest it has been, so a shorter figure never pulls it in and
+    // moves the names beside it (they end in "…" where they're long).
+    function keepDepsWidth(box) {
+      let w = 0;
+      for (const d of box.querySelectorAll('.nx:not(.ghost) .nx-deps')) w = Math.max(w, Math.ceil(d.getBoundingClientRect().width));
+      if (w > (nextUp.depsW || 0)) { nextUp.depsW = w; box.style.setProperty('--nx-deps-w', w + 'px'); }
     }
     function next2Label(b) {
       const next = catchable(b).slice(0, 2);
@@ -2476,7 +2540,7 @@
       clearInterval(nextUp.timer);
       nextUp.timer = null;
       if (!on) return;
-      pollNextUp();
+      if (Date.now() - (nextUp.tried || 0) >= RETURN_REFRESH_MS) pollNextUp(); else drawNextUp();
       nextUp.timer = setInterval(() => {
         // The counts move on every minute; the boards are fetched again every 15 s.
         if (Date.now() - (nextUp.tried || 0) >= POLL_MS) pollNextUp(); else drawNextUp();
