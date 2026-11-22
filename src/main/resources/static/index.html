@@ -6,6 +6,20 @@
   <title>Transport</title>
   <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
   <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
+  <!-- The first screen's data is asked for here, before anything else loads: the stops, the trips and the two
+       boards under the map (the ones shown last time), all at once instead of the boards waiting for the trips.
+       The page takes each answer once (api() below); anything it doesn't use is dropped. -->
+  <script>
+  (function () {
+    var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = [];
+    ['/api/stops', '/api/trips'].forEach(function (u) { b[u] = fetch(u, o); });
+    try { if (matchMedia('(min-height: 700px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || []; } } catch (e) {}
+    ids.slice(0, 2).forEach(function (id) {
+      if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); }
+    });
+    for (var k in b) { b[k].catch(function () {}); }
+  })();
+  </script>
   <!-- Opening from the home screen: the parts settle into place like iOS after unlocking; light mode fades up from dark. -->
   <script src="https://example.test/osmosis-start.js?2"></script>
 <script>
@@ -914,8 +928,8 @@
     <div id="homemap"></div>
     <!-- The next departures where you are, so the glance needs no tap. A tap opens that board. -->
     <nav id="nextup" aria-label="Eerstvolgende vertrekken">
-      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
-      <button type="button" class="nx" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
+      <button type="button" class="nx ghost" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
+      <button type="button" class="nx ghost" disabled><span class="nx-name">&nbsp;</span><span class="nx-deps"></span><span class="nx-from">&nbsp;</span></button>
     </nav>
     </div>
   </section>
@@ -964,10 +978,16 @@
     document.addEventListener('touchstart', function () {}, { passive: true });
 
     // Opening from the home screen (the fleet's osmosis-start.js): the parts settle into place only
-    // once the map and the first departures are drawn, so they never pop in after the move. Let go
-    // when the next-up cards are filled, or when loading fails (the script stops waiting after 1.8 s).
-    let openingReady = () => {};
-    window.osmosisStartHold = new Promise((resolve) => { openingReady = resolve; });
+    // once the map and the first departures are drawn, so they never pop in after the move. The
+    // next-up cards start as placeholders (.ghost), which the opening waits for; each loses it when
+    // its departures are drawn or could not be fetched, and the opening follows two frames later.
+    // This lets go of all of them at once, for when they won't be filled now (loading failed, a
+    // short window that hides them). The script stops waiting after 1.8 s anyway.
+    const openingReady = () => {
+      for (const el of document.querySelectorAll('#nextup .ghost')) el.classList.remove('ghost');
+      // Answers asked for in the head that nothing took (the cards now show other trips) are dropped.
+      for (const k in window.__boot || {}) if (k.startsWith('/api/board')) delete window.__boot[k];
+    };
 
     // Trams blue, buses red (see the :root comment). drgl says which each departure is; the
     // live-vehicle feed carries only a line number, so the map looks the mode up by line —
@@ -1016,7 +1036,10 @@
     // does), with a button that loads the page again, which goes through the login.
     let signedOut = false;
     function api(url) {
-      return fetch(url, { cache: 'no-store', redirect: 'manual' }).then((r) => {
+      // The answers asked for in the head are each used once, by the first call for that address.
+      const early = window.__boot?.[url];
+      if (early) delete window.__boot[url];
+      return (early || fetch(url, { cache: 'no-store', redirect: 'manual' })).then((r) => {
         if (r.type === 'opaqueredirect' || r.status === 401) {
           signedOut = true;
           $('signedout').hidden = false;
@@ -2387,14 +2410,19 @@
           if (old) from = '<span class="nx-none bad">Verouderd</span>';
         }
         const label = b && !b.failed ? `${title}: ${next2Label(b)}${old ? ', verouderd' : ''}` : title;
-        return { id: t.id, label, name: esc(title), deps: body, from, old };
+        return { id: t.id, label, name: esc(title), deps: body, from, old, ghost: !b };
       });
       const key = cards.map((c) => c.id).join('|');
+      // Remembered for the next opening, whose first lines ask for these two boards straight away.
+      if (key !== nextUp.saved) {
+        nextUp.saved = key;
+        try { localStorage.setItem('nextup-trips', JSON.stringify(cards.map((c) => c.id))); } catch (_) { /* private mode */ }
+      }
       const box = $('nextup');
       const shown = [...box.querySelectorAll('.nx[data-trip]')];
       if (nextUp.html !== key || shown.length !== cards.length) {
         // New cards (first fill, or the direction you'd take changed): build them.
-        box.innerHTML = cards.map((c) => `<button type="button" class="nx${c.old ? ' old' : ''}" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
+        box.innerHTML = cards.map((c) => `<button type="button" class="nx${c.old ? ' old' : ''}${c.ghost ? ' ghost' : ''}" data-trip="${esc(c.id)}" aria-label="${esc(c.label)}">`
           + `<span class="nx-name">${c.name}</span><span class="nx-deps">${c.deps}</span><span class="nx-from">${c.from}</span></button>`).join('');
         nextUp.html = key;
         nextUp.inner = cards.map((c) => c.deps + c.from);
@@ -2406,12 +2434,14 @@
         const el = shown[i];
         el.setAttribute('aria-label', c.label);
         el.classList.toggle('old', c.old);
+        // The first figures in a placeholder simply show (the opening brings them in); later ones fade.
+        const first = el.classList.contains('ghost') && !c.ghost;
+        el.classList.toggle('ghost', c.ghost);
         if (nextUp.inner[i] === c.deps + c.from) return;
         el.querySelector('.nx-deps').innerHTML = c.deps;
         el.querySelector('.nx-from').innerHTML = c.from;
         el.classList.remove('fresh');
-        void el.offsetWidth;
-        el.classList.add('fresh');
+        if (!first) { void el.offsetWidth; el.classList.add('fresh'); }
         nextUp.inner[i] = c.deps + c.from;
       });
     }
