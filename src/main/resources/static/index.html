@@ -2360,6 +2360,10 @@
       // instead of going again on every tick of the clock.
       nextUp.tried = Date.now();
       const trips = nextUpTrips();
+      // While these fetches run, cards whose figures are too old keep them as they are (see
+      // drawNextUp): after a while away every remembered departure has passed, and redrawing
+      // them would flash "Geen vertrek" until the fresh answer came in.
+      nextUp.inflight = (nextUp.inflight || 0) + 1;
       drawNextUp();
       await Promise.all(trips.map(async (t) => {
         try {
@@ -2373,6 +2377,7 @@
           if (!nextUp.boards[t.id]?.deps.length) nextUp.boards[t.id] = { deps: [], failed: failure(e), at: Date.now() };
         }
       }));
+      nextUp.inflight--;
       drawNextUp();
       openingReady();
     }
@@ -2438,6 +2443,7 @@
       // the new ones fade in rather than swap in one frame.
       cards.forEach((c, i) => {
         const el = shown[i];
+        if (c.old && nextUp.inflight) return;
         el.setAttribute('aria-label', c.label);
         el.classList.toggle('old', c.old);
         // The first figures in a placeholder simply show (the opening brings them in); later ones fade.
