@@ -14,7 +14,7 @@
   (function () {
     var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = [];
     ['/api/stops', '/api/trips'].forEach(function (u) { b[u] = fetch(u, o); });
-    try { if (matchMedia('(min-height: 700px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || ['to-lindelaan', 'dorp-molendijk']; } } catch (e) {}
+    try { if (matchMedia('(min-height: 700px), (min-width: 1120px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || ['to-lindelaan', 'dorp-molendijk']; } } catch (e) {}
     ids.slice(0, 2).forEach(function (id) {
       if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); }
     });
@@ -905,6 +905,50 @@
     }
     .stoplbl::before { display: none !important; }
 
+    /* ── Tablet and computer: 720 px wide and up (phones keep the layout above) ──
+       Home: a wider map; the next departures side by side under it where two fit, and from
+       1120 px in a column on the right of the map, at the bottom as on the phone. Board: the
+       departures on the left and the live map always beside them (a departure tap pans to its
+       vehicle), so the map button is not needed. */
+    @media (min-width: 720px) {
+      .screen-inner {
+        max-width: 1100px;
+        padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+        --side-w: 386px;
+      }
+      #nextup { grid-template-columns: repeat(auto-fit, minmax(370px, 1fr)); }
+      /* Each card its own columns there; the departures' column is the same width as on the phone, less the padding. */
+      .nx { grid-column: auto; grid-template-columns: minmax(0, 1fr) minmax(calc(max(13.375rem, var(--nx-deps-w, 0px)) - 14px), auto); }
+
+      #board-body { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
+      #ptr { right: auto; width: var(--side-w); }
+      #board-scroll { position: relative; inset: auto; grid-column: 1; grid-row: 1; }
+      #livemap {
+        position: relative; inset: auto; grid-column: 2; grid-row: 1;
+        margin: 0 16px calc(env(safe-area-inset-bottom) + 16px) 0;
+        border-radius: 18px; overflow: hidden;
+        transform: none;
+      }
+      #board-body.show-map #board-scroll { opacity: 1; pointer-events: auto; transform: none; }
+      #toggle-map { display: none; }
+    }
+    @media (min-width: 1120px) {
+      .screen-inner { max-width: 1440px; --side-w: 440px; }
+      #s-home .screen-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--side-w);
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      #s-home .bar { grid-column: 1 / -1; }
+      #homemap { grid-column: 1; grid-row: 2; }
+      /* Beside the map the cards never take its height, so they show on a short window too. */
+      #nextup {
+        display: grid; grid-column: 2; grid-row: 2; align-content: end; padding: 4px 16px 48px 0;
+        grid-template-columns: minmax(0, 1fr) minmax(max(13.375rem, var(--nx-deps-w, 0px)), auto);
+      }
+      .nx { grid-column: 1 / -1; grid-template-columns: subgrid; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
@@ -1096,6 +1140,8 @@
 
     // ── Screens ──────────────────────────────────────────────────────────────
     const DEBUG = location.search.includes('debug');
+    // 720 px wide and up: the tablet and computer layout (the live map sits beside the board).
+    const wide = matchMedia('(min-width: 720px)');
 
     // ── Switching what shows ──
     // The fleet's switch (Health's): hold the old picture until the new one is ready, then the
@@ -2538,7 +2584,11 @@
         nextUp.measuring = 0;
         // The column itself, not the figures in it: the cards' own padding is part of it too.
         if (box.querySelector('.nx.ghost')) return;
-        const w = Math.ceil(parseFloat(getComputedStyle(box).gridTemplateColumns.split(' ')[1]) || 0);
+        // Side by side (a tablet), each card has its own columns: its departures' column plus its right padding.
+        const first = box.querySelector('.nx'), card = first && getComputedStyle(first);
+        const w = Math.ceil(!card || card.gridTemplateColumns.includes('subgrid')
+          ? parseFloat(getComputedStyle(box).gridTemplateColumns.split(' ')[1]) || 0
+          : (parseFloat(card.gridTemplateColumns.split(' ')[1]) || 0) + parseFloat(card.paddingRight));
         if (w > (nextUp.depsW || 0)) { nextUp.depsW = w; box.style.setProperty('--nx-deps-w', w + 'px'); }
       });
     }
@@ -2645,6 +2695,7 @@
       show('board');
       load();
       setVehiclePolling(true);   // keep live/tappable state fresh for the whole board
+      openWideMap();
     }
 
     function paintTrip() {
@@ -3282,8 +3333,15 @@
     // tabbable, so a keyboard user can land on invisible controls behind the visible view.
     function syncBoardInert() {
       $('livemap').inert = !state.mapOpen;
-      $('board-scroll').inert = state.mapOpen;
+      $('board-scroll').inert = state.mapOpen && !wide.matches;
     }
+
+    // A tablet or computer shows the live map beside the list (the CSS at 720 px and up), so a
+    // board opens with it, and a window widened while a board shows opens it then.
+    function openWideMap() {
+      if (wide.matches && state.screen === 'board' && !state.mapOpen) $('toggle-map').click();
+    }
+    wide.addEventListener('change', () => { syncBoardInert(); openWideMap(); });
 
     $('toggle-map').addEventListener('click', async () => {
       state.mapOpen = !state.mapOpen;
@@ -3325,7 +3383,9 @@
     // ── Lifecycle ────────────────────────────────────────────────────────────
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('.dep.tappable[data-trip]');
-      if (!btn || state.mapOpen) return;
+      if (!btn) return;
+      // The map already beside the list (wide screens): pan to this vehicle on it.
+      if (state.mapOpen) { if (wide.matches) { state.focusTrip = btn.dataset.trip; refreshVehicles(); } return; }
       state.focusTrip = btn.dataset.trip;   // pan to this bus once the map is up
       $('toggle-map').click();
     });
@@ -3353,7 +3413,7 @@
       const pullAmount = () => Math.min(MAX, dist * 0.5);
 
       sc.addEventListener('touchstart', (e) => {
-        pulling = !busy && !state.mapOpen && sc.scrollTop <= 0;
+        pulling = !busy && (!state.mapOpen || wide.matches) && sc.scrollTop <= 0;
         startY = e.touches[0].clientY;
         dist = 0;
         if (pulling) sc.style.transition = 'none';   // track the finger 1:1 during the drag
