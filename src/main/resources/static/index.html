@@ -948,6 +948,8 @@
       }
       .nx { grid-column: 1 / -1; grid-template-columns: subgrid; }
     }
+    /* Big monitors: a little more room for the map; the page stays centred. */
+    @media (min-width: 1800px) { .screen-inner { max-width: 1600px; } }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -968,6 +970,10 @@
     @keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
     @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
+
+    /* Very large screens (4K at 100%, TVs): the page scales up as a whole. */
+    @media (min-width: 2880px) { html { zoom: 1.5; } }
+    @media (min-width: 3600px) { html { zoom: 2; } }
   </style>
 </head>
 <body>
@@ -1142,6 +1148,10 @@
     const DEBUG = location.search.includes('debug');
     // 720 px wide and up: the tablet and computer layout (the live map sits beside the board).
     const wide = matchMedia('(min-width: 720px)');
+    // A very large screen scales the whole page up (the zoom at the end of the CSS). Pictures drawn for the
+    // page are drawn that much finer, and finger movements (in screen pixels) are scaled back to page pixels.
+    const zoomed = matchMedia('(min-width: 2880px)');
+    const pageZoom = () => document.body.currentCSSZoom || 1;
 
     // ── Switching what shows ──
     // The fleet's switch (Health's): hold the old picture until the new one is ready, then the
@@ -2162,7 +2172,7 @@
     // Returns a function that moves the light round where you are to a new spot.
     function bakeMelt(svg, gFill, gEdge, W, H, here) {
       const NS = 'http://www.w3.org/2000/svg';
-      const k = Math.min(1.5 * Math.min(3, devicePixelRatio || 1), Math.sqrt(5e6 / (W * H)));
+      const k = Math.min(1.5 * Math.min(3, (devicePixelRatio || 1) * pageZoom()), Math.sqrt(5e6 / (W * H)));
       // The shapes, with the colours from the stylesheet written in (the worker has no page).
       const shapes = [...gFill.children].map((c) => {
         const cs = getComputedStyle(c);
@@ -3189,14 +3199,27 @@
       });
     }
 
+    // On a scaled-up page each street tile covers half the room and comes from the next zoom level, so it
+    // shows at its own pixels instead of blown up and blurred (what Leaflet does on a sharp screen).
+    function streetTiles() {
+      const fine = pageZoom() > 1;
+      return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: fine ? 18 : 19, tileSize: fine ? 128 : 256, zoomOffset: fine ? 1 : 0,
+      });
+    }
+
     function initMap() {
       if (map) return;
       $('maploading')?.remove();
       map = L.map('map-el', { zoomControl: true });
-      mapTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map);
+      mapTiles = streetTiles().addTo(map);
+      // Crossing into (or out of) the scaled-up page swaps the tiles for ones of the matching sharpness.
+      zoomed.addEventListener('change', () => {
+        const old = mapTiles;
+        mapTiles = streetTiles().addTo(map);
+        map.removeLayer(old);
+      });
 
       // Boarding stops green, the stops you get off at dark; both labelled. The view frames
       // the whole trip, so the vehicles that matter are on screen from the first poll.
@@ -3421,7 +3444,7 @@
 
       sc.addEventListener('touchmove', (e) => {
         if (!pulling) return;
-        dist = e.touches[0].clientY - startY;
+        dist = (e.touches[0].clientY - startY) / pageZoom();
         if (dist <= 0) { sc.style.transform = ''; ind.style.opacity = 0; return; }
         const pull = pullAmount();
         sc.style.transform = `translateY(${pull}px)`;
