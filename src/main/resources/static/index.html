@@ -75,6 +75,9 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+    /* The page's zoom on a big screen, set at the end of this style. On html, not :root: :root would
+       outrank those html rules and keep it at 1. */
+    html { --z: 1; }
     :root {
       /* Trams are blue and buses red, so a glance tells you which stop to walk to —
          at Lindelaan the tram stop and the bus station are a few minutes apart. */
@@ -180,11 +183,12 @@
        position:fixed there, which left an empty band under the map. 100vh is the full screen
        height on iOS, so there the page is placed on the page (absolute) at that height, and the
        badge is lifted by the same difference (bottom % counts from the laid-out height).
-       Scrolling is switched off so the extra height can't scroll. */
+       Scrolling is switched off so the extra height can't scroll. 100vh does not shrink with the
+       big-screen zoom, so it is divided by it (1 everywhere else). */
     @media (display-mode:standalone) {
       html, body { overflow: hidden; }
-      #viewport { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: 100vh; }
-      html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh); }
+      #viewport { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: calc(100vh / var(--z)); }
+      html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh / var(--z)); }
     }
     .screen {
       position: absolute;
@@ -932,8 +936,13 @@
       #board-body.show-map #board-scroll { opacity: 1; pointer-events: auto; transform: none; }
       #toggle-map { display: none; }
     }
+    /* From 1120 px the app fills the window's width, map and cards stretching, inside a 16 px edge. */
     @media (min-width: 1120px) {
-      .screen-inner { max-width: 1440px; --side-w: 440px; }
+      .screen-inner {
+        max-width: none; --side-w: 440px;
+        padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right));
+      }
+      #livemap { margin-right: 0; }
       #s-home .screen-inner {
         display: grid;
         grid-template-columns: minmax(0, 1fr) var(--side-w);
@@ -943,13 +952,11 @@
       #homemap { grid-column: 1; grid-row: 2; }
       /* Beside the map the cards never take its height, so they show on a short window too. */
       #nextup {
-        display: grid; grid-column: 2; grid-row: 2; align-content: end; padding: 4px 16px 48px 0;
+        display: grid; grid-column: 2; grid-row: 2; align-content: end; padding: 4px 0 48px 0;
         grid-template-columns: minmax(0, 1fr) minmax(max(13.375rem, var(--nx-deps-w, 0px)), auto);
       }
       .nx { grid-column: 1 / -1; grid-template-columns: subgrid; }
     }
-    /* Big monitors: a little more room for the map; the page stays centred. */
-    @media (min-width: 1800px) { .screen-inner { max-width: 1600px; } }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -971,9 +978,12 @@
     @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
     @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
 
-    /* Very large screens (4K at 100%, TVs): the page scales up as a whole. */
-    @media (min-width: 2880px) { html { zoom: 1.5; } }
-    @media (min-width: 3600px) { html { zoom: 2; } }
+    /* Big monitors and TVs: the page grows as a whole to fill the screen. */
+    @media (min-width: 1800px) and (min-height: 1000px) { html { zoom: 1.25; --z: 1.25; } }
+    @media (min-width: 2160px) and (min-height: 1200px) { html { zoom: 1.5; --z: 1.5; } }
+    @media (min-width: 2520px) and (min-height: 1400px) { html { zoom: 1.75; --z: 1.75; } }
+    @media (min-width: 2880px) and (min-height: 1600px) { html { zoom: 2; --z: 2; } }
+    @media (min-width: 3600px) and (min-height: 2000px) { html { zoom: 2.5; --z: 2.5; } }
   </style>
 </head>
 <body>
@@ -1148,9 +1158,8 @@
     const DEBUG = location.search.includes('debug');
     // 720 px wide and up: the tablet and computer layout (the live map sits beside the board).
     const wide = matchMedia('(min-width: 720px)');
-    // A very large screen scales the whole page up (the zoom at the end of the CSS). Pictures drawn for the
-    // page are drawn that much finer, and finger movements (in screen pixels) are scaled back to page pixels.
-    const zoomed = matchMedia('(min-width: 2880px)');
+    // A big screen scales the whole page up (the zoom at the end of the CSS). Pictures drawn for the page
+    // are drawn that much finer, and finger movements (in screen pixels) are scaled back to page pixels.
     const pageZoom = () => document.body.currentCSSZoom || 1;
 
     // ── Switching what shows ──
@@ -3199,10 +3208,12 @@
       });
     }
 
-    // On a scaled-up page each street tile covers half the room and comes from the next zoom level, so it
-    // shows at its own pixels instead of blown up and blurred (what Leaflet does on a sharp screen).
+    // On a page scaled up 1.5 times or more each street tile covers half the room and comes from the next
+    // zoom level, so it shows at its own pixels instead of blown up and blurred (what Leaflet does on a sharp
+    // screen). At 1.25 the plain tiles stay: the finer ones would shrink the street names too far.
+    const fineTiles = () => pageZoom() >= 1.5;
     function streetTiles() {
-      const fine = pageZoom() > 1;
+      const fine = fineTiles();
       return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: fine ? 18 : 19, tileSize: fine ? 128 : 256, zoomOffset: fine ? 1 : 0,
@@ -3214,8 +3225,11 @@
       $('maploading')?.remove();
       map = L.map('map-el', { zoomControl: true });
       mapTiles = streetTiles().addTo(map);
-      // Crossing into (or out of) the scaled-up page swaps the tiles for ones of the matching sharpness.
-      zoomed.addEventListener('change', () => {
+      // A window resized across that step swaps the tiles for ones of the matching sharpness.
+      let fine = fineTiles();
+      addEventListener('resize', () => {
+        if (fineTiles() === fine) return;
+        fine = !fine;
         const old = mapTiles;
         mapTiles = streetTiles().addTo(map);
         map.removeLayer(old);
