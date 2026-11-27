@@ -368,10 +368,9 @@
     .nx-dep.first small { margin-left: 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0; color: var(--text-soft); }
     .nx-dep.first.soon .nx-when { color: var(--away); }
     .nx-dep.first.now .nx-when { color: var(--bus-red); }
-    /* Where the first one leaves from, and the walk there. */
+    /* Where the first one leaves from. */
     .nx-from { grid-area: from; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.78rem; font-weight: 500; color: var(--text-soft); }
     .nx-stop { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .nx-from .walk { margin-left: 0; font-size: 0.78rem; }
     /* Only what really changed fades in: a different departure, or a card that went from one state to another.
        The same departure counting down just changes its number. */
     .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { animation: nxfresh 0.25s ease-out; }
@@ -438,14 +437,9 @@
     .rlit-glints { opacity: 0.62; }
     #homemap .rpulses.dim { opacity: 0; }
 
-    /* You are here: a large green glow behind the lines. */
-    .rhere { pointer-events: none; }
-    .rhere-stop { stop-color: #22c55e; }
-    /* Light falling on the lines: the moving pulse's glint, a stop's pulse, and the green of where you are. */
+    /* Light falling on the lines: the moving pulse's glint and a stop's pulse. */
     .rring-lit { fill: none; stroke: #fff; stroke-opacity: 0.3; pointer-events: none; }
-    .rhere-lit { mix-blend-mode: screen; pointer-events: none; opacity: 0.85; }
     #homemap .rring-lit.dim { visibility: hidden; }
-    #homemap .pressing .rhere-lit { opacity: 0; }
 
     .rstop { fill: var(--surface); }
     .rring { pointer-events: none; }
@@ -640,24 +634,6 @@
       text-overflow: ellipsis;
     }
 
-    /* How long the walk to this stop is, from where you are: a muted icon and its minutes. */
-    .walk {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      margin-left: auto;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-soft);
-      font-variant-numeric: tabular-nums;
-    }
-    .perron + .walk { margin-left: 0.45rem; }
-    .walk svg { width: 15px; height: 15px; }
-    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    /* A departure you can't reach on foot any more steps back; it stays listed (the position may be rough). */
-    .dep.missed { opacity: 0.5; }
-    .cnt.missed { color: var(--text-mute); }
 
     /* Which platform to stand on. Only bus stations (Lindelaan, Molendijk) report one,
        so this chip only shows up on buses leaving from there. */
@@ -1231,8 +1207,6 @@
       else swapViews(screen === 'board' ? 1 : -1, [[$('viewport'), 'tx-page']], toggle,
         screen === 'board' && !state.loaded ? () => state.loaded || state.screen !== 'board' : null);
       if (screen !== 'board') setVehiclePolling(false);
-      // The map follows you (asking the first time); a board only when location is already allowed.
-      followHere(screen === 'home' || (screen === 'board' && geoGranted));
       if (state.trips.length) setNextUp(screen === 'home');
       keepAwake(screen === 'board');
     }
@@ -1535,7 +1509,7 @@
     function flowOf(r, pts, stationAt) {
       const first = tripById(r.trip);
       if (!first) return null;
-      const trip = nearerEnd(first);
+      const trip = first.pair ? lastDir(first) : first;
       const onLine = (codes) => codes
         .map((c) => stationAt(c)).filter(Boolean)
         .map((q) => alongOn(pts, q)).filter((a) => a.off < 2).map((a) => a.at);
@@ -1601,24 +1575,13 @@
         el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
           .textContent = 'Vijver';
       }
-      // Where you are: a large green glow behind the lines, so the map lights up around you.
-      const spot = hereOnMap();
-      let hereAt = null;
-      if (spot) {
-        const [x, y] = hereAt = px(spot);
-        const grad = el('radialGradient', { id: 'hereglow' }, el('defs', {}, svg));
-        for (const [off, a] of [[0, 0.75], [0.35, 0.45], [0.7, 0.14], [1, 0]]) {
-          el('stop', { offset: off, class: 'rhere-stop', 'stop-opacity': a }, grad);
-        }
-        el('circle', { cx: x, cy: y, r: 90, fill: 'url(#hereglow)', class: 'rhere', 'aria-label': 'Jouw locatie' }, svg);
-      }
       const gFlow = el('g', { class: 'rflow' }, svg);
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
       const gLine = el('g', {}, svg), gMix = el('g', {}, svg);
       const gGooEdge = el('g', { filter: 'url(#gooedge)', class: 'rgoo-layer' }, svg);   // its light and shadow
       const gRing = el('g', {}, svg);   // stop rings sit on the lines, so a line simply ends at its ring
-      const gHereLit = el('g', { class: 'rhere-lit' }, svg), gLit = el('g', {}, svg);   // light falling on the lines
+      const gLit = el('g', {}, svg);   // light falling on the lines
       const gGlints = el('g', { class: 'rlit-glints' }, gLit);
       const gHit = el('g', {}, svg);
       const gStop = el('g', {}, svg), gBadge = el('g', {}, svg);
@@ -1919,23 +1882,15 @@
       }
 
       box.replaceChildren(svg);
-      const lightAt = bakeMelt(svg, gGooFill, gGooEdge, W, H, hereAt && { at: hereAt, g: gHereLit });
+      bakeMelt(svg, gGooFill, gGooEdge, W, H);
       mapDrawn = { W, H, dark: matchMedia('(prefers-color-scheme: dark)').matches };
-      // A new position just moves the glow and its light, instead of building the map again.
-      moveHere = hereAt && ((to) => {
-        const at = px(to), glow = svg.querySelector('.rhere');
-        if (!svg.isConnected || !glow) return false;
-        glow.setAttribute('cx', at[0]); glow.setAttribute('cy', at[1]);
-        lightAt(at);
-        return true;
-      });
     }
 
     // Building the map again costs a phone a noticeable moment, and start-up alone asked for it
-    // four times in a third of a second (the size, the stops, the position, a 1px change). After
+    // three times in a third of a second (the size, the stops, a 1px change). After
     // the first draw, every reason to draw again is gathered into one draw a moment later, and
     // a size it already has is not a reason.
-    let mapDrawn = null, mapDrawSoon = 0, moveHere = null, mapDirty = false;
+    let mapDrawn = null, mapDrawSoon = 0, mapDirty = false;
     function redrawMap() {
       if (!mapDrawn) return drawHomeMap();
       clearTimeout(mapDrawSoon);
@@ -1949,39 +1904,7 @@
     // every frame). The pictures are kept in the browser's cache, so opening the page again
     // reuses them. Each layer fades in when its picture is ready.
     function meltWorker() {
-      // The green light of where you are, on the lines only: the glow's colour, faded out from
-      // the middle, wherever the melted shape is.
-      const hereLit = async ({ id, fill, W, H, k, at, R, colour, stops }) => {
-        const bm = await createImageBitmap(fill), w = bm.width, h = bm.height;
-        const c = new OffscreenCanvas(w, h), cx = c.getContext('2d', { willReadFrequently: true });
-        cx.drawImage(bm, 0, 0);
-        const x0 = Math.max(0, Math.floor((at[0] - R) * k)), x1 = Math.min(w, Math.ceil((at[0] + R) * k));
-        const y0 = Math.max(0, Math.floor((at[1] - R) * k)), y1 = Math.min(h, Math.ceil((at[1] + R) * k));
-        const out = new ImageData(w, h), o = out.data;
-        if (x1 > x0 && y1 > y0) {
-          const src = cx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
-          const strength = (t) => {
-            for (let i = 1; i < stops.length; i++) {
-              const [a, pa] = stops[i - 1], [b, pb] = stops[i];
-              if (t <= b) return pa + (pb - pa) * ((t - a) / (b - a || 1));
-            }
-            return 0;
-          };
-          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-            const a = src[((y - y0) * (x1 - x0) + (x - x0)) * 4 + 3];
-            if (!a) continue;
-            const t = Math.hypot((x + 0.5) / k - at[0], (y + 0.5) / k - at[1]) / R;
-            if (t >= 1) continue;
-            const q = (y * w + x) * 4;
-            o[q] = colour[0]; o[q + 1] = colour[1]; o[q + 2] = colour[2]; o[q + 3] = a * strength(t);
-          }
-        }
-        const pc = new OffscreenCanvas(w, h);
-        pc.getContext('2d').putImageData(out, 0, 0);
-        postMessage({ id, lit: await pc.convertToBlob({ type: 'image/png' }) });
-      };
       onmessage = async ({ data }) => {
-        if (data.kind === 'here') return hereLit(data);
         const { id, shapes, W, H, k, goo, tube, shadow, shine, lift } = data;
         const w = Math.round(W * k), h = Math.round(H * k), n = w * h;
         // The blur is smooth, so it is worked out at half the size and read back in between.
@@ -2161,8 +2084,7 @@
           caches.keys().then((ks) => ks.filter((n) => n.startsWith('map-melt-') && n !== 'map-melt-v6').forEach((n) => caches.delete(n))).catch(() => {});
           const [a, b, c] = await Promise.all(['-fill', '-edge', '-lift'].map((n) => cache.match(name + n)));
           if (a && b && (c || !job.lift)) {
-            const fillPng = await a.blob();
-            return { fill: URL.createObjectURL(fillPng), edge: URL.createObjectURL(await b.blob()), lift: c && URL.createObjectURL(await c.blob()), fillPng, cached: true };
+            return { fill: URL.createObjectURL(await a.blob()), edge: URL.createObjectURL(await b.blob()), lift: c && URL.createObjectURL(await c.blob()), cached: true };
           }
         } catch { cache = null; /* no cache here: just make them */ }
         const out = await askMelter(job);
@@ -2170,7 +2092,7 @@
           const put = (b, n) => cache.put(name + n, new Response(b, { headers: { 'content-type': 'image/png' } }));
           Promise.all([put(out.fill, '-fill'), put(out.edge, '-edge'), out.lift && put(out.lift, '-lift')]).catch(() => {});
         }
-        return { fill: URL.createObjectURL(out.fill), edge: URL.createObjectURL(out.edge), lift: out.lift && URL.createObjectURL(out.lift), fillPng: out.fill, cached: false };
+        return { fill: URL.createObjectURL(out.fill), edge: URL.createObjectURL(out.edge), lift: out.lift && URL.createObjectURL(out.lift), cached: false };
       })();
       if (meltMade.size > 8) meltMade.delete(meltMade.keys().next().value);
       meltMade.set(key, made);
@@ -2178,8 +2100,7 @@
       return made;
     }
 
-    // Returns a function that moves the light round where you are to a new spot.
-    function bakeMelt(svg, gFill, gEdge, W, H, here) {
+    function bakeMelt(svg, gFill, gEdge, W, H) {
       const NS = 'http://www.w3.org/2000/svg';
       const k = Math.min(1.5 * Math.min(3, (devicePixelRatio || 1) * pageZoom()), Math.sqrt(5e6 / (W * H)));
       // The shapes, with the colours from the stylesheet written in (the worker has no page).
@@ -2197,7 +2118,7 @@
         g.classList.toggle('rfadein', fade);
         g.replaceChildren(pic);
       };
-      if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return () => {}; }
+      if (typeof OffscreenCanvas === 'undefined' || !window.Worker) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); return; }
       const pics = meltPictures({
         shapes, W, H, k, goo: GOO, tube: LINE_W / 2,
         shadow: { k: 0.1, max: 0.06 }, shine: { k: 0, power: 6, max: 0 },   // matte: soft shading, no shine
@@ -2209,17 +2130,6 @@
         if (!svg.isConnected) return;
         show(gFill, p.lift || p.fill, !p.cached); show(gEdge, p.edge, !p.cached);
       }, () => { if (svg.isConnected) { gFill.classList.add('rlive'); gEdge.classList.add('rlive'); } });
-      let asked = 0;
-      const lightAt = (at) => pics.then((p) => {
-        const mine = ++asked;
-        const stops = [...svg.querySelectorAll('#hereglow stop')].map((s) => [+s.getAttribute('offset'), +s.getAttribute('stop-opacity')]);
-        const colour = getComputedStyle(svg.querySelector('#hereglow stop')).stopColor.match(/\d+/g).slice(0, 3).map(Number);
-        return askMelter({ kind: 'here', fill: p.fillPng, W, H, k, at, R: 90, colour, stops }).then((r) => {
-          if (svg.isConnected && mine === asked) show(here.g, URL.createObjectURL(r.lit), !here.g.firstChild);
-        });
-      }).catch(() => {});
-      if (here) lightAt(here.at);
-      return lightAt;
     }
 
     // Press feedback: the pressed line stays, the rest fade back until the finger lifts.
@@ -2256,64 +2166,8 @@
       });
     }
 
-    // ── Where you are ──
-    // A trip with a return trip opens in the direction that starts nearest to you: around
-    // Dorp that is "Naar Lindelaan", around Lindelaan "Naar Dorp". Without a location (not
-    // allowed, too slow, or far from both ends) it opens in the direction you used last.
-    let here = null;   // { lat, lon, at }
-    const HERE_FRESH_MS = 2 * 60_000, NEAR_KM = 3;
-
-    function locate(timeoutMs) {
-      if (!navigator.geolocation) return Promise.resolve(null);
-      return new Promise((resolve) => {
-        const done = (v) => { clearTimeout(t); resolve(v); };
-        // Our own timer too: while the permission prompt is open, the browser's timeout waits.
-        const t = setTimeout(() => resolve(here), timeoutMs + 500);
-        navigator.geolocation.getCurrentPosition(
-          (p) => { here = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; geoGranted = true; done(here); },
-          () => done(null),
-          { maximumAge: HERE_FRESH_MS, timeout: timeoutMs },
-        );
-      });
-    }
-
-    function kmTo(codes) {
-      const rad = Math.PI / 180;
-      let best = Infinity;
-      for (const s of state.stops) {
-        if (!codes.includes(s.code)) continue;
-        const dLat = (s.lat - here.lat) * rad, dLon = (s.lon - here.lon) * rad;
-        const a = Math.sin(dLat / 2) ** 2 + Math.cos(here.lat * rad) * Math.cos(s.lat * rad) * Math.sin(dLon / 2) ** 2;
-        best = Math.min(best, 12742 * Math.asin(Math.sqrt(a)));
-      }
-      return best;
-    }
-
-    // Walking to a stop: the straight line to it made 30% longer for the streets, at 5 km/h (the
-    // pace route planners assume), in whole minutes; 0 means you're at the stop. Only near the
-    // stops (within 1.5 km: further away you're not walking there) and from a position the phone
-    // gave lately or is still following; otherwise null, and the board looks as it always did.
-    const WALK_KMH = 5, WALK_DETOUR = 1.3, WALK_MAX_KM = 1.5, WALK_FRESH_MS = 5 * 60_000;
-    function walkMins(code) {
-      if (!here || (hereWatch == null && Date.now() - here.at > WALK_FRESH_MS)) return null;
-      const km = kmTo([code]);
-      if (!(km <= WALK_MAX_KM)) return null;
-      const m = km * WALK_DETOUR / WALK_KMH * 60;
-      return m < 1 ? 0 : Math.ceil(m);
-    }
-    // Whether location is already allowed: the board follows you only then (it never asks).
-    let geoGranted = false;
-    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
-      geoGranted = p.state === 'granted';
-      p.addEventListener?.('change', () => { geoGranted = p.state === 'granted'; });
-    }).catch(() => {});
-
-    // Location turned down: don't ask again, just fall back to the last direction.
-    async function locateFresh() {
-      const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
-      if (perm?.state !== 'denied' && (!here || Date.now() - here.at > HERE_FRESH_MS)) await locate(1000);
-    }
-
+    // ── Which way ──
+    // A trip with a return trip opens in the direction you used last.
     const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
     function rememberDir(trip) {
       if (!trip.pair) return;
@@ -2323,104 +2177,9 @@
       try { return tripById(localStorage.getItem(dirKey(trip))) || trip; } catch (_) { return trip; }
     }
 
-    // `unknown` is what to open without a usable location: the last direction for a line or a
-    // card, the trip itself for a tapped stop (its departures, not the way you went last time).
-    function nearerEnd(trip, unknown = lastDir(trip)) {
-      const back = trip.pair && tripById(trip.pair);
-      if (!back) return trip;
-      if (!here) return unknown;
-      const a = kmTo(trip.from), b = kmTo(back.from);
-      if (Math.min(a, b) > NEAR_KM) return unknown;
-      return b < a ? back : trip;
-    }
-
-    // Where you are on the route map. The map is a schematic, not to scale, so a position is
-    // placed by a best straight-line fit from real coordinates to map coordinates over the
-    // stations, then nudged by the stations' own misfit (closer stations count more), so at a
-    // stop the dot sits exactly on that stop. Nothing is drawn far from every stop.
-    const HERE_MAP_KM = 2.5;
-    let hereFit = null;
-    function fitHere() {
-      const pts = STATIONS.map((st) => ({ st, s: state.stops.find((x) => x.code === st.code) })).filter((p) => p.s);
-      if (pts.length < 3) return null;
-      const lat0 = pts.reduce((a, p) => a + p.s.lat, 0) / pts.length;
-      const lon0 = pts.reduce((a, p) => a + p.s.lon, 0) / pts.length;
-      const km = (lat, lon) => [(lon - lon0) * 111.32 * Math.cos(lat0 * Math.PI / 180), (lat - lat0) * 110.57];
-      // Least squares for x (and y) = a*e + b*n + c, via the 3x3 normal equations.
-      const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], bx = [0, 0, 0], by = [0, 0, 0];
-      for (const p of pts) {
-        const v = [...km(p.s.lat, p.s.lon), 1];
-        for (let i = 0; i < 3; i++) {
-          for (let j = 0; j < 3; j++) M[i][j] += v[i] * v[j];
-          bx[i] += v[i] * p.st.x; by[i] += v[i] * p.st.y;
-        }
-      }
-      const solve = (A, b) => {   // Cramer's rule; the stations are never all in a row
-        const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-          - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        const D = det(A);
-        return [0, 1, 2].map((k) => det(A.map((row, i) => row.map((x, j) => (j === k ? b[i] : x)))) / D);
-      };
-      const cx = solve(M, bx), cy = solve(M, by);
-      const lin = (e, n) => [cx[0] * e + cx[1] * n + cx[2], cy[0] * e + cy[1] * n + cy[2]];
-      const anchors = pts.map((p) => {
-        const k = km(p.s.lat, p.s.lon), f = lin(k[0], k[1]);
-        return { k, dx: p.st.x - f[0], dy: p.st.y - f[1] };
-      });
-      return { km, lin, anchors };
-    }
-    function hereOnMap() {
-      if (!here || !state.stops?.length) return null;
-      hereFit ??= fitHere();
-      if (!hereFit) return null;
-      const [e, n] = hereFit.km(here.lat, here.lon);
-      let wsum = 0, dx = 0, dy = 0, nearest = Infinity;
-      for (const a of hereFit.anchors) {
-        const d2 = (a.k[0] - e) ** 2 + (a.k[1] - n) ** 2;
-        nearest = Math.min(nearest, Math.sqrt(d2));
-        if (d2 < 1e-8) return [hereFit.lin(e, n)[0] + a.dx, hereFit.lin(e, n)[1] + a.dy];
-        const w = 1 / d2;
-        wsum += w; dx += w * a.dx; dy += w * a.dy;
-      }
-      if (nearest > HERE_MAP_KM) return null;
-      const [x, y] = hereFit.lin(e, n);
-      return [x + dx / wsum, y + dy / wsum];
-    }
-
-    // While the map is showing, follow your position. The first time the map opens this asks
-    // for location, so the dot is there straight away. Redraw only after a real move.
-    let hereWatch = null, hereDrawn = null, hereRefused = false;
-    function followHere(on) {
-      if (!navigator.geolocation) return;
-      if (!on) {
-        if (hereWatch != null) navigator.geolocation.clearWatch(hereWatch);
-        hereWatch = null;
-        return;
-      }
-      if (hereWatch != null || hereRefused) return;
-      // Ask for the precise (GPS) fix: without it phones answer from Wi-Fi and cell towers,
-      // which can put you hundreds of metres off. The phone usually sends a rough fix first and
-      // sharpens it within seconds, and each sharper one redraws the glow.
-      hereWatch = navigator.geolocation.watchPosition((pos) => {
-        here = { lat: pos.coords.latitude, lon: pos.coords.longitude, at: Date.now() };
-        geoGranted = true;
-        const moved = !hereDrawn || Math.abs(here.lat - hereDrawn.lat) + Math.abs(here.lon - hereDrawn.lon) > 0.0002;
-        if (!moved) return;
-        hereDrawn = here;
-        // On a board: only the walking times change; the map catches up when it shows again.
-        if (state.screen === 'board') { mapDirty = true; refreshWalks(); return; }
-        if (nextUp.timer) pollNextUp();
-        const spot = hereOnMap();
-        if (!(spot && moveHere?.(spot)) && (spot || moveHere)) redrawMap();
-      }, (err) => {
-        // Turned down: stop, and don't ask again until the page is reloaded.
-        if (err.code === err.PERMISSION_DENIED) { hereRefused = true; followHere(false); }
-      }, { enableHighAccuracy: true, maximumAge: 5_000 });
-    }
-
     // ── Next departures under the map ───────────────────────────────────────
-    // One card per pair of trips (Lindelaan and Molendijk), each showing the direction you'd
-    // take from where you are (or the one used last) and its next two departures.
+    // One card per pair of trips (Lindelaan and Molendijk), each showing the direction used
+    // last and its next two departures.
     const nextUp = { boards: {}, timer: null, html: '' };
     const RETURN_REFRESH_MS = 30_000;
     function nextUpTrips() {
@@ -2429,7 +2188,7 @@
         if (seen.has(t.id)) continue;
         seen.add(t.id);
         if (t.pair) seen.add(t.pair);
-        out.push(nearerEnd(t));
+        out.push(t.pair ? lastDir(t) : t);
       }
       return out.slice(0, 2);
     }
@@ -2468,9 +2227,9 @@
       drawNextUp();
       openingReady();
     }
-    // The departures a card offers: those you can still reach (all, without a walking time).
+    // The departures a card offers: those that haven't left yet.
     function catchable(b) {
-      return b.deps.filter((d) => minsLeft(d) >= 0 && urgency(minsLeft(d), walkMins(d.stopCode)) !== 'missed');
+      return b.deps.filter((d) => minsLeft(d) >= 0);
     }
     function drawNextUp() {
       const trips = nextUpTrips();
@@ -2491,21 +2250,19 @@
         else if (b.failed === 'signedout') none = '<span class="nx-none bad">Afgemeld</span>';
         else if (b.failed || (b.stale && !b.deps.length)) none = '<span class="nx-none bad">Storing</span>';
         else {
-          // The first one you can still make leads, large, in the colour of when to leave; the
-          // line under it says where it leaves from and how long the walk there is.
+          // The first one you can still make leads, large, in the colour of how soon it goes; the
+          // line under it says where it leaves from.
           next = catchable(b).slice(0, 2);
           deps = next.map((d, i) => {
-            const m = minsLeft(d), walk = walkMins(d.stopCode);
+            const m = minsLeft(d);
             const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime)
               : i ? `<span class="nx-n">${m}</span> min` : `<span class="nx-n">${m}</span><small>min</small>`;
-            return { key: `${d.journeyId}|${d.lineNumber}`, cls: `nx-dep${i ? ' later' : ` first ${urgency(m, walk)}`}`,
+            return { key: `${d.journeyId}|${d.lineNumber}`, cls: `nx-dep${i ? ' later' : ` first ${urgency(m)}`}`,
               livery: liveryFill(d.mode), line: esc(d.lineNumber), when };
           });
           if (!deps.length) none = '<span class="nx-none">Geen vertrek</span>';
           if (next.length) {
-            const walk = walkMins(next[0].stopCode);
-            from = `<span class="nx-stop">${esc(next[0].stopName)}</span>`
-              + (walk ? `<span class="walk">${WALK_ICON}${walk} min<span class="vh"> lopen</span></span>` : '');
+            from = `<span class="nx-stop">${esc(next[0].stopName)}</span>`;
           }
           if (old) from = '<span class="nx-none bad">Verouderd</span>';
         }
@@ -2613,10 +2370,8 @@
     }
     function next2Label(b) {
       const next = catchable(b).slice(0, 2);
-      return next.map((d) => {
-        const walk = walkMins(d.stopCode);
-        return `lijn ${d.lineNumber} over ${Math.max(0, minsLeft(d))} min vanaf ${d.stopName}${walk ? `, ${walk} min lopen` : ''}`;
-      }).join(', ') || 'geen vertrek';
+      return next.map((d) => `lijn ${d.lineNumber} over ${Math.max(0, minsLeft(d))} min vanaf ${d.stopName}`)
+        .join(', ') || 'geen vertrek';
     }
     function setNextUp(on) {
       clearInterval(nextUp.timer);
@@ -2637,51 +2392,22 @@
     $('nextup').addEventListener('touchstart', () => {}, { passive: true });
     document.addEventListener('visibilitychange', () => setNextUp(state.screen === 'home' && !document.hidden));
 
-    // Asking the phone where you are can take a moment (a GPS that is still waking up). Say so
-    // at once, with the tapped line kept lit, instead of a tap that seems to do nothing; and
-    // give up after about 1.5 s, opening the direction used last.
-    let opening = false;
-    async function locateForTap(line) {
-      opening = true;
-      const sub = $('homesub'), was = sub.innerHTML;
-      const say = setTimeout(() => {
-        sub.innerHTML = '<span class="spinner"></span>Locatie zoeken…';
-        if (line) hotLine(line);
-      }, 150);
-      try { await locateFresh(); } finally {
-        clearTimeout(say);
-        opening = false;
-        sub.innerHTML = was;
-        hotLine(null);
-      }
-    }
-    async function openLine(line) {
+    function openLine(line) {
       const r = ROUTES.find((x) => x.line === line);
-      if (!r || !tripById(r.trip) || opening) return;
-      let trip = tripById(r.trip);
-      if (trip.pair) {
-        await locateForTap(line);
-        trip = nearerEnd(trip);
-      }
+      const trip = r && tripById(r.trip);
+      if (!trip) return;
       // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
       state.line = null;
-      openTrip(trip.id);
+      openTrip((trip.pair ? lastDir(trip) : trip).id);
     }
 
     // A tapped stop opens the first trip that boards there, narrowed to that stop: a tram that
     // also calls at a stop higher on the trip's list would otherwise only be listed there.
-    // Standing at the trip's other end (tapping Dorpsplein Oost from Lindelaan) opens the
-    // return trip instead, from where you are.
-    async function openStop(code) {
+    function openStop(code) {
       const trip = state.trips.find((t) => t.from.includes(code));
-      if (!trip || opening) return;
-      let pick = trip;
-      if (trip.pair) {
-        await locateForTap(null);
-        pick = nearerEnd(trip, trip);
-      }
+      if (!trip) return;
       state.line = null;
-      openTrip(pick.id, false, pick === trip ? code : null);
+      openTrip(trip.id, false, code);
     }
 
     function openTrip(id, animate, from = null) {
@@ -2811,32 +2537,13 @@
       Math.floor(epochMs / 60_000) - Math.floor(Date.now() / 60_000);
     const minsLeft = (d) => minsFromEpoch(d.expectedEpochMs);
 
-    // How soon you must act. With a walking time it is about leaving: red = go now (or run),
-    // amber = leave within 3 minutes, 'missed' = it leaves before you could get there. Without
-    // one it is about the departure itself, as before.
-    function urgency(m, walk) {
+    // How soon it goes: red within 2 minutes, amber within 7.
+    function urgency(m) {
       if (m < GONE_BELOW) return 'gone';
-      if (walk) {
-        const spare = m - walk;
-        if (spare < -1) return 'missed';
-        if (spare <= 0) return 'now';
-        if (spare <= 3) return 'soon';
-        return '';
-      }
       if (m <= 2) return 'now';
       if (m <= 7) return 'soon';
       return '';
     }
-    const walkOf = (el) => (el.dataset.walk === '' || el.dataset.walk == null ? null : Number(el.dataset.walk));
-
-    // The walking times shown, by stop: a new position redraws the board only when one changes.
-    let walksShown = '';
-    const walkKey = () => [...new Set(state.deps.map((d) => d.stopCode))].map((c) => c + walkMins(c)).join();
-    function refreshWalks() {
-      if (state.screen === 'board' && state.loaded && walkKey() !== walksShown) render();
-    }
-    const WALK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="4" r="2" fill="currentColor"/>'
-      + '<path d="M9.5 21.5 11.5 14l2.5 2.5V21.5M7 12.5l1.2-4 3.6-1.3 2.4 3.3 3.3 1.3M11.5 14l1-5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
     function countHtml(m, when) {
       if (m < GONE_BELOW) return '<span class="n">Weg</span>';
@@ -2891,10 +2598,7 @@
       // Shown once there is a value: until a model is trained the server sends null, and a row of
       // "N/A" on every live departure only took room.
       const etaHtml = live && d.etaMinutes != null ? etaLine(d.etaMinutes) : '';
-      const walk = walkMins(d.stopCode);
-      const urg = urgency(m, walk);
-      const walkHtml = walk
-        ? `<span class="walk">${WALK_ICON}${walk} min<span class="vh"> lopen</span></span>` : '';
+      const urg = urgency(m);
       // When you'd get there, and how long the ride takes (boarding stop to the stop you get
       // off, from the timetable). A late vehicle arrives late too, so count from the live time.
       const hasRide = Number.isInteger(d.rideMinutes) && d.rideMinutes > 0;
@@ -2903,13 +2607,13 @@
           + `<span class="ride">rit ${d.rideMinutes} min</span>`
         : when;
       return `
-        <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}${urg === 'missed' ? ' missed' : ''}" data-trip="${esc(d.journeyId)}"
+        <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
           <span class="badge">${esc(d.lineNumber)}</span>
           <span class="dep-mid">
             <span class="dep-stop">
               ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
-              ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}${walkHtml}
+              ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
             <span class="dep-dest">${esc(d.destination)}</span>
             <span class="dep-sub">${trip}</span>
@@ -2917,7 +2621,7 @@
               ? `<span class="dep-sub alight">Uitstappen: ${esc(d.alightName)}</span>` : ''}
             ${etaHtml}
           </span>
-          <span class="cnt ${urg}" data-epoch="${d.expectedEpochMs}" data-when="${esc(d.expectedTime)}" data-walk="${walk ?? ''}">${countHtml(m, d.expectedTime)}</span>
+          <span class="cnt ${urg}" data-epoch="${d.expectedEpochMs}" data-when="${esc(d.expectedTime)}">${countHtml(m, d.expectedTime)}</span>
         </${tag}>`;
     }
 
@@ -2943,7 +2647,6 @@
         return;
       }
       list.innerHTML = deps.map(depHtml).join('');
-      walksShown = walkKey();
     }
 
     function tick() {
@@ -2952,12 +2655,10 @@
         const m = minsFromEpoch(Number(el.dataset.epoch));
         const next = countHtml(m, el.dataset.when);
         if (el.innerHTML !== next) el.innerHTML = next;
-        const u = urgency(m, walkOf(el));
+        const u = urgency(m);
         el.classList.toggle('now', u === 'now');
         el.classList.toggle('soon', u === 'soon');
         el.classList.toggle('gone', u === 'gone');
-        el.classList.toggle('missed', u === 'missed');
-        el.closest('.dep')?.classList.toggle('missed', u === 'missed');
       });
       staleness();
     }
@@ -3519,10 +3220,6 @@
         if (fromKept) keptBoards();
         $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
         show('home'); // always start on the map
-        // Now that the stops are known, a known position can be placed. Only then: drawing the
-        // map again for nothing swapped its pictures and made it blink as the app opened.
-        const spot = hereOnMap();
-        if (spot && !moveHere?.(spot)) redrawMap();
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
         if (fromKept) snap.drawn();
