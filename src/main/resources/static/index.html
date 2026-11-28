@@ -998,6 +998,12 @@
        own CSS slide (kept for phones without view transitions) is off. Reduced motion: the
        script sets the slide to 0, so it only fades. */
     html.tx .screen, html.tx .screen-inner, html.tx .list { transition: none !important; }
+    /* Flipping direction with the live map up: the map and list swap at once under the held picture,
+       and the dock keeps a layer of its own above the sliding maps, never moving. */
+    html.mapflip #livemap, html.mapflip #board-scroll { transition: none !important; }
+    html.mapflip .dock { view-transition-name: tx-dock; }
+    ::view-transition-group(tx-dock), ::view-transition-new(tx-dock) { animation: none; }
+    ::view-transition-old(tx-dock) { display: none; }
     html.tx::view-transition-old(root) { display: none; }
     html.tx::view-transition-new(root) { animation: none; }
     html.tx #osmosis-ver { view-transition-name: tx-badge; }
@@ -2608,10 +2614,19 @@
       const dir = $('dirpill').classList.contains('right') ? -1 : 1;
       // With the live map up (now in reach from the dock), the other direction's map comes up
       // in its place: the vehicles you were watching are what you flipped for.
+      // The old map's picture stays until the new map has its streets, then slides away like the
+      // list does, so the map is never seen without them.
       if (state.mapOpen && !wide.matches) {
         paintSwitch(dir > 0);
-        openTrip(pair, true);
-        $('toggle-map').click();
+        const root = document.documentElement;
+        root.classList.add('mapflip');
+        swapViews(dir, [[$('livemap'), 'tx-map']], () => {
+          openTrip(pair, true);
+          $('toggle-map').click();
+        }, () => $('board-body').classList.contains('show-map'));
+        const flip = txRun;   // the switch just started (none on phones without view transitions)
+        if (flip) flip.finished.finally(() => root.classList.remove('mapflip'));
+        else root.classList.remove('mapflip');
         return;
       }
       if (cachedBoard(pair, null)) {
