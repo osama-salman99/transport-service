@@ -404,7 +404,10 @@
     .rgoo-layer { pointer-events: none; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
-    .rstop-hit { fill: transparent; cursor: pointer; }
+    .rstop-hit { fill: transparent; cursor: pointer; transition: fill 0.15s ease-out; }
+    /* A pressed stop answers the finger at once: a soft disc lights up over it, and its name dims. */
+    .rstop-hit:active { fill: color-mix(in srgb, var(--text) 16%, transparent); transition-duration: 0s; }
+    .rlabel[data-stop]:active { opacity: 0.55; }
     .rbadge-hit { fill: transparent; }
     /* A stop's name opens it like its dot does (the plain .rlabel rule below lets taps through). */
     .rlabel[data-stop] { cursor: pointer; pointer-events: auto; }
@@ -2144,6 +2147,8 @@
       const stopAt = (e) => e.target.closest?.('[data-stop]')?.dataset.stop;
       const lineAt = (e) => stopAt(e) ? undefined : e.target.closest?.('[data-line]')?.dataset.line;
       box.addEventListener('pointerdown', (e) => hotLine(lineAt(e) ?? null));
+      // iOS gives :active (the pressed stop's disc) only to elements with a touch listener above them.
+      box.addEventListener('touchstart', () => {}, { passive: true });
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) box.addEventListener(ev, () => hotLine(null));
       box.addEventListener('click', (e) => {
         const s = stopAt(e), l = lineAt(e);
