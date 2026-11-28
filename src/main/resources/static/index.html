@@ -479,7 +479,7 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
-      padding: 0 1rem calc(env(safe-area-inset-bottom) + 1rem);
+      padding: 0 1rem calc(var(--dock-low) + 92px);
       opacity: 1;
       transform: none;
       transition: opacity 0.28s ease, transform 0.28s ease;
@@ -550,9 +550,54 @@
       font-weight: 600;
     }
     .dirnote[hidden] { display: none; }
+
+    /* ── The dock: back, direction and map at the foot of the screen, where the thumb is. A
+       floating glass bar, centred and no wider than it needs (as Care's), so it stays clear of
+       the version badge in the bottom-left corner. The list fades out 24px above it, so the bar
+       reads as lying over the page; over the live map there is no fade. ── */
+    :root { --dock-low: max(calc(env(safe-area-inset-bottom) - 6px), 12px); }
+    .dockwrap {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+      display: flex; justify-content: center;
+      padding: 24px 0 var(--dock-low);
+      pointer-events: none;
+    }
+    .dockwrap::before {
+      content: ''; position: absolute; inset: 0; z-index: -1;
+      background: linear-gradient(to bottom, transparent, var(--bg) 24px);
+      transition: opacity 0.28s ease;
+    }
+    #board-body.show-map .dockwrap::before { opacity: 0; }
+    /* Taps reach the dock only while the board shows (a hidden screen is see-through, not gone). */
+    .screen.on .dock { pointer-events: auto; }
+    .dock {
+      display: flex; align-items: center; gap: 4px;
+      width: min(310px, 100% - 104px);
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--surface) 90%, transparent);
+      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      backdrop-filter: blur(20px) saturate(160%);
+    }
+    .dock .dirpill, .dock .dirnote { flex: 1; min-width: 0; width: auto; margin: 0; border-radius: 999px; }
+    .dock .dirpill .thumb { border-radius: 999px; }
+    .dock .dirpill .seg { padding: 0.7rem 0.4rem; }
+    .dock .dirnote { padding: 0.7rem 0.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: center; }
+    .dock .dirnote[hidden] { display: none; }
     /* Which lines the board shows. Opening a line from the map shows just that line; "Alle"
        widens it back to every line on the trip, so you can take whichever leaves first. */
-    .linechips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
+    /* They sit in the top bar, where the title was, and scroll sideways when there are many. The
+       4px above and below keep each chip's 44pt tap area inside the scrolling strip. */
+    .linechips {
+      display: flex; gap: 0.4rem; flex: 1; min-width: 0;
+      overflow-x: auto; scrollbar-width: none; padding: 4px 0; margin: -4px 0;
+    }
+    .linechips::-webkit-scrollbar { display: none; }
+    .linechips[hidden] { display: none; }
+    .linechip { flex: none; }
+    #s-board .bar .clock { margin-left: auto; }
     .linechip {
       position: relative;
       min-width: 46px;
@@ -827,6 +872,7 @@
     #livemap {
       position: absolute;
       inset: 0;
+      isolation: isolate;   /* Leaflet's panes (z-index 400+) stay under the dock */
       opacity: 0;
       pointer-events: none;
       transform: translateY(8px);
@@ -914,6 +960,8 @@
       }
       #board-body.show-map #board-scroll { opacity: 1; pointer-events: auto; transform: none; }
       #toggle-map { display: none; }
+      .dockwrap { right: auto; width: var(--side-w); }
+      #board-body.show-map .dockwrap::before { opacity: 1; }
     }
     /* From 1120 px the app fills the window's width, map and cards stretching, inside a 16 px edge. */
     @media (min-width: 1120px) {
@@ -989,29 +1037,34 @@
   <section class="screen" id="s-board">
     <div class="screen-inner">
     <div class="bar">
-      <button class="iconbtn" id="back-dir" aria-label="Terug">←</button>
-      <h1 id="board-title">Vertrektijden<span class="sub" id="board-stops"></span></h1>
-      <button class="iconbtn" id="toggle-map" aria-label="Live kaart" title="Live kaart">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>
-        </svg>
-      </button>
+      <div class="linechips" id="linechips"></div>
       <div class="clock"><span class="pulse" id="pulse3"></span><span id="clock3">--:--</span></div>
     </div>
 
     <div id="board-body">
     <div id="ptr"><span class="spinner"></span></div>
     <div id="board-scroll">
-      <button class="dirpill" id="dirpill" aria-label="Andere richting">
-        <span class="thumb"></span><span class="seg" id="seg-a"></span><span class="seg" id="seg-b"></span>
-      </button>
-      <div class="dirnote" id="dirnote" hidden></div>
-      <div class="linechips" id="linechips"></div>
       <div class="list" id="list"><div class="empty">Laden…</div></div>
       <p class="status" id="status"></p>
     </div>
 
     <div id="livemap" inert><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+
+    <!-- The board's controls, at the foot of the screen within reach of the thumb. -->
+    <div class="dockwrap">
+      <nav class="dock" aria-label="Bord">
+        <button class="iconbtn" id="back-dir" aria-label="Terug">←</button>
+        <button class="dirpill" id="dirpill" aria-label="Andere richting">
+          <span class="thumb"></span><span class="seg" id="seg-a"></span><span class="seg" id="seg-b"></span>
+        </button>
+        <div class="dirnote" id="dirnote" hidden></div>
+        <button class="iconbtn" id="toggle-map" aria-label="Live kaart" title="Live kaart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
     </div>
     </div>
   </section>
@@ -2459,19 +2512,14 @@
         // thumb sits under the one shown.
         const other = tripById(t.pair);
         const [a, b] = other && state.trips.indexOf(other) < state.trips.indexOf(t) ? [other, t] : [t, other];
-        $('seg-a').textContent = a.name;
-        $('seg-b').textContent = b ? b.name : '';
+        // "Naar" is clear from the switch itself: the places alone fit side by side in the dock.
+        const place = (x) => x.name.replace(/^Naar\s+/i, '');
+        $('seg-a').textContent = place(a);
+        $('seg-b').textContent = b ? place(b) : '';
         paintSwitch(t === b);
       } else {
         $('dirnote').textContent = `${anyOf(names(t.from))} → ${anyOf(names(t.to))}`;
       }
-      $('board-stops').textContent = anyOf(names(state.from ? [state.from] : t.from));
-      paintLineTitle();
-    }
-
-    function paintLineTitle() {
-      const title = state.line ? `${modeOf(state.line) === 'TRAM' ? 'Tram' : 'Bus'} ${state.line}` : 'Vertrektijden';
-      $('board-title').firstChild.textContent = title;
     }
 
     // The lines this trip's board can be narrowed to: every line now on it, plus the one
@@ -2500,7 +2548,6 @@
       const dir = order.indexOf(next) > order.indexOf(state.line) ? 1 : -1;
       swapViews(dir, [[$('list'), 'tx-list']], () => {
         state.line = next;
-        paintLineTitle();
         render();
       });
     });
@@ -2519,6 +2566,14 @@
       const pair = state.trip.pair;
       // The new direction's board slides in from the side the thumb moves to.
       const dir = $('dirpill').classList.contains('right') ? -1 : 1;
+      // With the live map up (now in reach from the dock), the other direction's map comes up
+      // in its place: the vehicles you were watching are what you flipped for.
+      if (state.mapOpen && !wide.matches) {
+        paintSwitch(dir > 0);
+        openTrip(pair, true);
+        $('toggle-map').click();
+        return;
+      }
       if (cachedBoard(pair, null)) {
         // Fetched a moment ago (the board prefetches its return trip): switch at once.
         swapViews(dir, [[$('linechips'), 'tx-chips'], [$('list'), 'tx-list']], () => openTrip(pair, true));
