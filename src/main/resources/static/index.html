@@ -2225,14 +2225,53 @@
     }
 
     // ── Which way ──
-    // A trip with a return trip opens in the direction you used last.
+    // A trip with a return trip opens in the direction you usually take at this time of day: of the
+    // boards you opened within two hours of this hour, on any day, the clear majority (two at least).
+    // Used in the last half hour, or with no clear habit, it opens the way you used last.
     const dirKey = (trip) => 'dir:' + [trip.id, trip.pair].sort().join('|');
+    const logKey = (trip) => 'dirlog:' + [trip.id, trip.pair].sort().join('|');
+    const HABIT = { keep: 60, window: 120, recent: 30 * 60_000, same: 5 * 60_000 };
+    // Worked out once each time the home screen shows, so a card never turns round while you look at it.
+    const dirPick = new Map();
     function rememberDir(trip) {
       if (!trip.pair) return;
-      try { localStorage.setItem(dirKey(trip), trip.id); } catch (_) { /* private mode: no memory */ }
+      dirPick.clear();
+      try {
+        localStorage.setItem(dirKey(trip), trip.id);
+        const log = readLog(trip), now = Date.now();
+        // Flipping or opening again a few minutes later is still the same journey: it replaces that entry.
+        if (log.length && now - log[log.length - 1].at < HABIT.same) log.pop();
+        log.push({ id: trip.id, at: now });
+        localStorage.setItem(logKey(trip), JSON.stringify(log.slice(-HABIT.keep)));
+      } catch (_) { /* private mode: no memory */ }
+    }
+    function readLog(trip) {
+      try {
+        const log = JSON.parse(localStorage.getItem(logKey(trip)) || '[]');
+        return Array.isArray(log) ? log.filter((e) => e && typeof e.id === 'string' && typeof e.at === 'number') : [];
+      } catch (_) { return []; }
+    }
+    function usualDir(trip, now = new Date()) {
+      const log = readLog(trip);
+      if (log.length && now - log[log.length - 1].at < HABIT.recent) return null;
+      const mins = (d) => d.getHours() * 60 + d.getMinutes();
+      const votes = new Map();
+      for (const e of log) {
+        const gap = Math.abs(mins(new Date(e.at)) - mins(now));
+        if (Math.min(gap, 1440 - gap) <= HABIT.window) votes.set(e.id, (votes.get(e.id) || 0) + 1);
+      }
+      const a = votes.get(trip.id) || 0, b = votes.get(trip.pair) || 0;
+      if (a === b || Math.max(a, b) < 2) return null;
+      return tripById(a > b ? trip.id : trip.pair);
     }
     function lastDir(trip) {
-      try { return tripById(localStorage.getItem(dirKey(trip))) || trip; } catch (_) { return trip; }
+      const key = dirKey(trip);
+      if (!dirPick.has(key)) {
+        let last = trip;
+        try { last = tripById(localStorage.getItem(key)) || trip; } catch (_) { /* private mode */ }
+        dirPick.set(key, usualDir(trip) || last);
+      }
+      return dirPick.get(key);
     }
 
     // ── Next departures under the map ───────────────────────────────────────
@@ -2435,6 +2474,7 @@
       clearInterval(nextUp.timer);
       nextUp.timer = null;
       if (!on) return;
+      dirPick.clear();   // the hour may have moved on since the cards were last shown
       if (Date.now() - (nextUp.tried || 0) >= RETURN_REFRESH_MS) pollNextUp(); else drawNextUp();
       nextUp.timer = setInterval(() => {
         // The counts move on every minute; the boards are fetched again every 15 s.
