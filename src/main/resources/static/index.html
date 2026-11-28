@@ -260,6 +260,8 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* Under the title only while something is wrong (signed out, no connection). */
+    .bar .sub:empty { display: none; }
 
     .iconbtn {
       flex: none;
@@ -1021,7 +1023,7 @@
   <section class="screen on" id="s-home">
     <div class="screen-inner">
     <div class="bar">
-      <h1>Waar ga je heen?<span class="sub" id="homesub">Tik op een lijn voor de vertrektijden</span></h1>
+      <h1>Waar ga je heen?<span class="sub" id="homesub"></span></h1>
       <div class="clock"><span class="pulse" id="pulse1"></span><span id="clock1">--:--</span></div>
     </div>
     <div id="homemap"></div>
@@ -2200,8 +2202,6 @@
       const stopAt = (e) => e.target.closest?.('[data-stop]')?.dataset.stop;
       const lineAt = (e) => stopAt(e) ? undefined : e.target.closest?.('[data-line]')?.dataset.line;
       box.addEventListener('pointerdown', (e) => hotLine(lineAt(e) ?? null));
-      // iOS gives :active (the pressed stop's disc) only to elements with a touch listener above them.
-      box.addEventListener('touchstart', () => {}, { passive: true });
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) box.addEventListener(ev, () => hotLine(null));
       box.addEventListener('click', (e) => {
         const s = stopAt(e), l = lineAt(e);
@@ -3278,7 +3278,7 @@
         state.stops = stops;
         state.trips = trips;
         if (fromKept) keptBoards();
-        $('homesub').textContent = 'Tik op een lijn voor de vertrektijden';
+        $('homesub').textContent = '';
         show('home'); // always start on the map
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
