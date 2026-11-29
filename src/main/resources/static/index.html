@@ -46,14 +46,25 @@
   function mark() { root.classList.toggle('ios-app', navigator.standalone === true && upright.matches); }
   mark();
   if (upright.addEventListener) { upright.addEventListener('change', mark); }
-  function look() {
-    var top = Math.round(probe.getBoundingClientRect().height);
+  /* The probe is watched for a change of size instead of measured every frame: measuring made the phone
+     work out the whole page's styles again each frame for those three seconds, while the map's glow was
+     moving. The watcher costs nothing until iOS reports its status bar. */
+  var done = false, watch = null;
+  function stop() { done = true; if (watch) { watch.disconnect(); } probe.remove(); }
+  function look(top) {
+    if (done) { return; }
     if (top > 0 && (app.matches || (navigator.standalone === true && upright.matches))) {
       if (top !== last) { try { localStorage.setItem('safe-top', top); } catch (e) {} }
-      probe.remove();
-    } else if (performance.now() < until) { requestAnimationFrame(look); } else { probe.remove(); }
+      stop();
+    } else if (performance.now() >= until) { stop(); }
   }
-  look();
+  if (window.ResizeObserver) {
+    watch = new ResizeObserver(function (es) { look(Math.round(es[es.length - 1].contentRect.height)); });
+    watch.observe(probe);
+    setTimeout(function () { if (!done) { look(Math.round(probe.getBoundingClientRect().height)); stop(); } }, 3000);
+  } else {
+    (function poll() { look(Math.round(probe.getBoundingClientRect().height)); if (!done) { requestAnimationFrame(poll); } })();
+  }
 })();
 </script>
 
@@ -1711,6 +1722,7 @@
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const period = FLOW.dash + FLOW.gap;
       const passes = new Map();   // station code → the moments in a cycle a pulse crosses it
+      const flowRuns = [];
       for (const r of order) {
         const flow = flowOf(r, shapes[r.line], stationAt);
         if (!flow) continue;
@@ -1733,22 +1745,33 @@
         let L = 0;
         for (let i = 1; i < flow.line.length; i++) L += Math.hypot(flow.line[i][0] - flow.line[i - 1][0], flow.line[i][1] - flow.line[i - 1][1]);
         const M = Math.ceil(L / period) + 1, lap = M * period, ends = Math.min(0.5, 24 / L);
-        const run = L / lap, path = d(flow.line);
+        const run = L / lap;
         const gHalo = el('g', { class: 'rpulses', 'data-line': r.line }, gFlow);
         const gGlint = el('g', { class: 'rpulses', 'data-line': r.line }, gGlints);
+        // The ride along the line as keyframes of a plain transform: straight on each piece of the line,
+        // turned to face its way, at an even speed (by length), then waiting at the end for its turn.
+        // Run by the browser's animation engine, not as SVG animation: the SVG kind made the phone work
+        // out and redraw every pulse on the page itself, frame after frame (more than half the page's time
+        // on a slowed phone, all the time the map shows); this kind costs the page next to nothing.
+        const ride = [];
+        for (let i = 0, at = 0; i < flow.line.length; i++) {
+          const [x, y] = flow.line[i];
+          if (i) at += Math.hypot(x - flow.line[i - 1][0], y - flow.line[i - 1][1]);
+          const way = (k) => Math.atan2(flow.line[k + 1][1] - flow.line[k][1], flow.line[k + 1][0] - flow.line[k][0]) * 180 / Math.PI;
+          const offset = Math.min(run, run * at / L), to = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(`;
+          if (i) ride.push({ offset, transform: to + way(i - 1).toFixed(1) + 'deg)' });
+          if (i < flow.line.length - 1) ride.push({ offset, transform: to + way(i).toFixed(1) + 'deg)' });
+        }
+        ride.push({ offset: 1, transform: ride[ride.length - 1].transform });
+        const glow = [0, run * ends, run * (1 - ends), run, 1].map((offset, k) => ({ offset, opacity: [0, 1, 1, 0, 0][k] }));
         for (let j = 0; j < M; j++) {
-          const begin = `${(-(((o + FLOW.dash / 2 + j * period) % lap) / period) * FLOW.ms / 1000).toFixed(3)}s`;
-          const timing = { dur: `${(M * FLOW.ms / 1000).toFixed(3)}s`, begin, repeatCount: 'indefinite' };
+          const timing = { duration: M * FLOW.ms, delay: -(((o + FLOW.dash / 2 + j * period) % lap) / period) * FLOW.ms, iterations: Infinity };
           for (const [g, shape] of [
             [gHalo, { rx: 30, ry: LINE_W * 2.1, fill: `url(#pulse-${mode})` }],
             [gGlint, { rx: 20, ry: LINE_W * 0.8, fill: 'url(#pulse-glint)' }],
           ]) {
             const blob = el('ellipse', { cx: 0, cy: 0, ...shape }, g);
-            el('animateMotion', { path, rotate: 'auto', calcMode: 'linear', keyPoints: '0;1;1', keyTimes: `0;${run.toFixed(4)};1`, ...timing }, blob);
-            el('animate', {
-              attributeName: 'opacity', values: '0;1;1;0;0', calcMode: 'linear',
-              keyTimes: `0;${(run * ends).toFixed(4)};${(run * (1 - ends)).toFixed(4)};${run.toFixed(4)};1`, ...timing,
-            }, blob);
+            flowRuns.push(blob.animate(ride, timing), blob.animate(glow, timing));
           }
         }
       }
@@ -1760,7 +1783,7 @@
           for (let i = 0; i <= 8; i++) el('stop', { offset: i / 8, 'stop-opacity': i === 8 ? 0 : Math.exp(-4.6 * (i / 8) ** 2).toFixed(3) }, g);
         }
       }
-      if (still) svg.pauseAnimations();
+      if (still) for (const a of flowRuns) a.pause();
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
       const busShapes = ROUTES.filter((r) => modeOf(r.line) === 'BUS').map((r) => shapes[r.line]);
