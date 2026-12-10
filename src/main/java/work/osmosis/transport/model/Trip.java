@@ -3,7 +3,7 @@ package work.osmosis.transport.model;
 import java.util.List;
 
 /**
- * One journey the board offers, e.g. "from Dorp to Lindelaan".
+ * One journey the board offers, e.g. "from home to the station".
  *
  * @param from       stops you may board at, most preferred first
  * @param to         stops you may get off at, most preferred first

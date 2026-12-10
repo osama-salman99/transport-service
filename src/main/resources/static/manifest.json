@@ -1,7 +1,7 @@
 {
   "name": "Transport",
   "short_name": "Transport",
-  "description": "Live tram and bus departures between Dorp, Lindelaan and Molendijk.",
+  "description": "Live tram and bus departures for your stops.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Haltes en ritten</title>
+  <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
+<!-- The shared scripts come from the site's main domain: this page's address without its first part
+     (app.example.org loads them from example.org). The page works without them. -->
+<script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');</script>
+  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=@OSMOSIS_VERSION@">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/brand.css">
+  <style>@font-face { font-family: 'Inter'; src: url('/fonts/inter-v20-latin.woff2') format('woff2'); font-weight: 400 800; font-display: optional; }</style>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f3f4f6; --surface: #ffffff; --border: #e4e6eb; --chip: rgba(17, 20, 24, 0.06);
+      --text: #111418; --text-soft: #5c636e; --bad: #c62828; --on: #047857;
+      --shadow: 0 1px 2px rgba(16,24,40,0.04), 0 2px 10px rgba(16,24,40,0.05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1013; --surface: #1a1d22; --border: #2a2e35; --chip: rgba(255, 255, 255, 0.07);
+        --text: #f2f4f7; --text-soft: #a3aab5; --bad: #ff6b60; --on: #10b981;
+        --shadow: 0 1px 2px rgba(0,0,0,0.3);
+      }
+    }
+    html { overscroll-behavior: none; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+      min-height: 100vh;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 0.7rem) 1rem calc(env(safe-area-inset-bottom) + 5rem); }
+    @media (display-mode: standalone) and (orientation: portrait) {
+      main { padding-top: calc(env(safe-area-inset-top) + 0.7rem + 1.75rem); }
+    }
+    .bar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.2rem; }
+    .bar h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
+    .iconbtn {
+      flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+      border: none; border-radius: 50%; background: var(--chip); color: var(--text);
+      font: inherit; font-size: 1.1rem; font-weight: 600; cursor: pointer; text-decoration: none;
+    }
+    .iconbtn:active, .btn:active, .pick:active, .row-main:active { transform: scale(0.97); }
+    .iconbtn svg { width: 20px; height: 20px; }
+    .iconbtn.small { width: 36px; height: 36px; position: relative; }
+    /* A small button still gets a 44pt touch area. */
+    .iconbtn.small::after { content: ''; position: absolute; inset: -4px; }
+    .iconbtn.small svg { width: 18px; height: 18px; }
+    .iconbtn:disabled { opacity: 0.3; cursor: default; }
+
+    section { margin-bottom: 2rem; }
+    .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
+    h2 { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-soft); }
+    .list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .row {
+      display: flex; align-items: center; gap: 0.4rem;
+      background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+    }
+    .row-main {
+      flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 0.15rem;
+      background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .row-name { font-weight: 600; font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-sub { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; color: var(--text-soft); font-size: 0.8rem; }
+    .tag { background: var(--chip); border-radius: 8px; padding: 0.1rem 0.45rem; white-space: nowrap; }
+    .arrow { opacity: 0.6; }
+    .empty {
+      background: var(--surface); border-radius: 14px; padding: 1.4rem 1rem; text-align: center; color: var(--text-soft);
+    }
+
+    form.edit {
+      background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 1rem;
+      display: flex; flex-direction: column; gap: 0.9rem;
+    }
+    label.field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--text-soft); }
+    input[type=text] {
+      font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.75rem; min-height: 44px; width: 100%;
+    }
+    input[type=text]:focus { outline: 2px solid var(--brand, #4996F5); outline-offset: -1px; }
+    .hint { font-weight: 400; }
+    .picks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .pick {
+      min-height: 36px; display: inline-flex; align-items: center; gap: 0.35rem; position: relative;
+      padding: 0 0.8rem; border-radius: 18px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--text); font: inherit; font-size: 0.88rem; cursor: pointer;
+    }
+    .pick::after { content: ''; position: absolute; inset: -4px 0; }
+    .pick.on { background: var(--brand, #4996F5); border-color: transparent; color: #fff; font-weight: 600; }
+    .pick .n {
+      display: none; min-width: 1.2rem; height: 1.2rem; border-radius: 0.6rem; background: rgba(255,255,255,0.25);
+      font-size: 0.72rem; align-items: center; justify-content: center;
+    }
+    .pick.on .n { display: inline-flex; }
+    .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: 0.95rem; cursor: pointer; }
+    .check input { width: 22px; height: 22px; accent-color: var(--brand, #4996F5); }
+    select {
+      font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 10px; padding: 0 0.75rem; min-height: 44px; width: 100%;
+    }
+    .actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
+    .btn {
+      min-height: 44px; padding: 0 1.2rem; border-radius: 22px; border: none; cursor: pointer;
+      font: inherit; font-weight: 600; background: var(--chip); color: var(--text);
+    }
+    .btn.primary { background: var(--brand, #4996F5); color: #fff; }
+    .btn.danger { color: var(--bad); margin-right: auto; }
+    .error { color: var(--bad); font-size: 0.88rem; font-weight: 600; }
+    .error:empty { display: none; }
+    .note { text-align: center; color: var(--text-soft); padding: 3rem 1rem; }
+    @media (hover: hover) and (pointer: fine) {
+      .iconbtn:hover:not(:disabled), .btn:hover { filter: brightness(1.08); }
+      .row-main:hover .row-name { text-decoration: underline; text-underline-offset: 3px; }
+      .pick:hover { border-color: var(--text-soft); }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <a class="iconbtn" href="/" aria-label="Terug naar het bord">←</a>
+    <h1>Haltes en ritten</h1>
+  </div>
+
+  <p class="note" id="note" hidden></p>
+
+  <section id="stops-section" hidden>
+    <div class="head">
+      <h2>Haltes</h2>
+      <button class="iconbtn" id="add-stop" type="button" aria-label="Halte toevoegen">+</button>
+    </div>
+    <div class="list" id="stops"></div>
+  </section>
+
+  <section id="trips-section" hidden>
+    <div class="head">
+      <h2>Ritten</h2>
+      <button class="iconbtn" id="add-trip" type="button" aria-label="Rit toevoegen">+</button>
+    </div>
+    <div class="list" id="trips"></div>
+  </section>
+</main>
+
+<div id="osmosis-ver">@OSMOSIS_VERSION@</div>
+<script>document.write('<script src="' + osmosisRoot + '/osmosis-badge.js"><\/script>');</script>
+<script>(function () { var s = document.createElement('script'); s.src = osmosisRoot + '/osmosis-fit.js'; s.defer = true; document.head.appendChild(s); })();</script>
+<script>
+// The stops and trips the board offers, kept by the server (GET /api/stops and /api/trips; changes under
+// /api/settings, which only whoever holds transport:edit may make). One card opens at a time to be changed.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const ICON = {
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  };
+  let stops = [], trips = [], open = null, csrf = null;
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
+  function say(text) {
+    $('note').textContent = text;
+    $('note').hidden = !text;
+  }
+
+  async function token(force) {
+    if (csrf && !force) return csrf;
+    const r = await fetch('/api/csrf', { cache: 'no-store', redirect: 'manual' });
+    if (!r.ok) throw new Error(r.status === 403 ? 'Alleen de eigenaar kan haltes en ritten wijzigen.' : 'Geen verbinding.');
+    csrf = await r.json();
+    return csrf;
+  }
+
+  // One change. A refused form token (the server was restarted since the page opened) is fetched again
+  // and the change sent once more. A refusal comes back with the server's reason, which is shown.
+  async function send(method, path, body, retry) {
+    const t = await token(retry);
+    let r;
+    try {
+      r = await fetch(path, { method, cache: 'no-store', redirect: 'manual',
+        headers: { 'Content-Type': 'application/json', [t.headerName]: t.token },
+        body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch (_) { throw new Error('Geen verbinding. Er is niets veranderd.'); }
+    if (r.status === 403 && !retry) return send(method, path, body, true);
+    if (r.type === 'opaqueredirect' || r.status === 401) throw new Error('Afgemeld: laad de pagina opnieuw.');
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.message || 'Dat lukte niet.');
+    }
+    return r.status === 204 ? null : r.json();
+  }
+
+  async function load() {
+    const get = async (u) => {
+      const r = await fetch(u, { cache: 'no-store', redirect: 'manual' });
+      if (r.type === 'opaqueredirect' || r.status === 401) throw new Error('Afgemeld: laad de pagina opnieuw.');
+      if (!r.ok) throw new Error('De server geeft geen antwoord.');
+      return r.json();
+    };
+    [stops, trips] = await Promise.all([get('/api/stops'), get('/api/trips')]);
+    draw();
+  }
+
+  const nameOf = (code) => stops.find((s) => s.code === code)?.name ?? code;
+
+  function draw() {
+    $('stops').innerHTML = stops.length ? stops.map((s, i) => open === 's:' + s.code ? stopForm(s) : `
+      <div class="row">
+        <button class="row-main" type="button" data-open="s:${esc(s.code)}">
+          <span class="row-name">${esc(s.name)}</span>
+          <span class="row-sub"><span class="tag">${esc(s.code)}</span></span>
+        </button>
+        <button class="iconbtn small" type="button" data-move="stops" data-key="${esc(s.code)}" data-by="-1" aria-label="Hoger" ${i ? '' : 'disabled'}>${ICON.up}</button>
+        <button class="iconbtn small" type="button" data-move="stops" data-key="${esc(s.code)}" data-by="1" aria-label="Lager" ${i < stops.length - 1 ? '' : 'disabled'}>${ICON.down}</button>
+      </div>`).join('') + (open === 's:' ? stopForm(null) : '')
+      : (open === 's:' ? stopForm(null) : '<div class="empty">Nog geen haltes</div>');
+    $('trips').innerHTML = trips.length ? trips.map((t, i) => open === 't:' + t.id ? tripForm(t) : `
+      <div class="row">
+        <button class="row-main" type="button" data-open="t:${esc(t.id)}">
+          <span class="row-name">${esc(t.name)}</span>
+          <span class="row-sub">${t.from.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}
+            <span class="arrow" aria-label="naar">→</span>${t.to.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}</span>
+        </button>
+        <button class="iconbtn small" type="button" data-move="trips" data-key="${esc(t.id)}" data-by="-1" aria-label="Hoger" ${i ? '' : 'disabled'}>${ICON.up}</button>
+        <button class="iconbtn small" type="button" data-move="trips" data-key="${esc(t.id)}" data-by="1" aria-label="Lager" ${i < trips.length - 1 ? '' : 'disabled'}>${ICON.down}</button>
+      </div>`).join('') + (open === 't:' ? tripForm(null) : '')
+      : (open === 't:' ? tripForm(null) : `<div class="empty">${stops.length ? 'Nog geen ritten' : 'Eerst een halte'}</div>`);
+    $('add-trip').disabled = !stops.length;
+    const form = document.querySelector('form.edit');
+    if (form) {
+      form.addEventListener('submit', submit);
+      form.querySelector('input[type=text]')?.focus({ preventScroll: true });
+      form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  function stopForm(s) {
+    return `<form class="edit" data-kind="stop" data-key="${esc(s?.code ?? '')}" novalidate>
+      <label class="field">Code <span class="hint">uit het adres van de halte op drgl.nl</span>
+        <input type="text" name="code" value="${esc(s?.code ?? '')}" placeholder="NL:S:90001234" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next" ${s ? 'readonly' : ''}></label>
+      <label class="field">Naam
+        <input type="text" name="name" value="${esc(s?.name ?? '')}" placeholder="Dorpsplein" autocomplete="off" enterkeyhint="next"></label>
+      <label class="field">Plek <span class="hint">breedte, lengte</span>
+        <input type="text" name="pos" value="${s ? esc(s.lat + ', ' + s.lon) : ''}" placeholder="52.37, 4.89" inputmode="decimal" autocomplete="off" enterkeyhint="done"></label>
+      <p class="error" role="alert"></p>
+      <div class="actions">
+        ${s ? '<button class="btn danger" type="button" data-delete>Verwijderen</button>' : ''}
+        <button class="btn" type="button" data-cancel>Annuleren</button>
+        <button class="btn primary" type="submit">${s ? 'Bewaren' : 'Toevoegen'}</button>
+      </div>
+    </form>`;
+  }
+
+  // The stops to get on and off at are picked in order of preference: the number on a chosen stop is its place.
+  const picks = (name, chosen) => `<div class="picks" data-picks="${name}">${stops.map((s) => {
+    const n = chosen.indexOf(s.code);
+    return `<button type="button" class="pick${n >= 0 ? ' on' : ''}" data-code="${esc(s.code)}" aria-pressed="${n >= 0}"><span class="n">${n >= 0 ? n + 1 : ''}</span>${esc(s.name)}</button>`;
+  }).join('')}</div>`;
+
+  function tripForm(t) {
+    const others = trips.filter((o) => o.id !== t?.id);
+    return `<form class="edit" data-kind="trip" data-key="${esc(t?.id ?? '')}" novalidate>
+      <label class="field">Naam
+        <input type="text" name="name" value="${esc(t?.name ?? '')}" placeholder="Naar het station" autocomplete="off" enterkeyhint="done"></label>
+      <div class="field"><label class="field">Instappen</label>${picks('from', t?.from ?? [])}</div>
+      <div class="field"><label class="field">Uitstappen</label>${picks('to', t?.to ?? [])}</div>
+      <label class="field">Terugrit
+        <select name="pair"><option value="">Geen</option>${others.map((o) => `<option value="${esc(o.id)}" ${t?.pair === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" name="showAlight" ${t?.showAlight ? 'checked' : ''}> Toon waar je uitstapt</label>
+      <p class="error" role="alert"></p>
+      <div class="actions">
+        ${t ? '<button class="btn danger" type="button" data-delete>Verwijderen</button>' : ''}
+        <button class="btn" type="button" data-cancel>Annuleren</button>
+        <button class="btn primary" type="submit">${t ? 'Bewaren' : 'Toevoegen'}</button>
+      </div>
+    </form>`;
+  }
+
+  const chosen = (form, name) => [...form.querySelectorAll(`[data-picks="${name}"] .pick.on`)]
+    .sort((a, b) => +a.querySelector('.n').textContent - +b.querySelector('.n').textContent)
+    .map((b) => b.dataset.code);
+
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.target, key = form.dataset.key, err = form.querySelector('.error');
+    err.textContent = '';
+    try {
+      if (form.dataset.kind === 'stop') {
+        const code = form.elements.code.value.trim();
+        const [lat, lon] = form.elements.pos.value.split(/[,;\s]+/).filter(Boolean).map(Number);
+        if (!code) throw new Error('De halte heeft een code nodig.');
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('De plek is breedte- en lengtegraad, zoals 52.1, 4.3.');
+        if (!key && stops.some((s) => s.code === code)) throw new Error('Die halte staat er al.');
+        await send('PUT', '/api/settings/stops/' + encodeURIComponent(code), { name: form.elements.name.value, lat, lon });
+      } else {
+        const body = { name: form.elements.name.value, pair: form.elements.pair.value || null, showAlight: form.elements.showAlight.checked,
+          from: chosen(form, 'from'), to: chosen(form, 'to') };
+        await send(key ? 'PUT' : 'POST', key ? '/api/settings/trips/' + encodeURIComponent(key) : '/api/settings/trips', body);
+      }
+      open = null;
+      await load();
+    } catch (x) {
+      err.textContent = x.message;
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const form = b.closest('form.edit');
+    if (b.matches('.pick')) {
+      // A tap adds the stop at the end of the order; a second tap takes it out and closes the gap.
+      const box = b.parentElement, on = [...box.querySelectorAll('.pick.on')]
+        .sort((x, y) => +x.querySelector('.n').textContent - +y.querySelector('.n').textContent);
+      if (b.classList.contains('on')) {
+        b.classList.remove('on');
+        b.setAttribute('aria-pressed', 'false');
+        on.filter((x) => x !== b).forEach((x, i) => { x.querySelector('.n').textContent = i + 1; });
+      } else {
+        b.classList.add('on');
+        b.setAttribute('aria-pressed', 'true');
+        b.querySelector('.n').textContent = on.length + 1;
+      }
+      return;
+    }
+    if (b.dataset.open) { open = b.dataset.open; draw(); return; }
+    if (b.id === 'add-stop') { open = 's:'; draw(); return; }
+    if (b.id === 'add-trip') { open = 't:'; draw(); return; }
+    if (b.hasAttribute('data-cancel')) { open = null; draw(); return; }
+    const err = form?.querySelector('.error');
+    try {
+      if (b.dataset.move) {
+        b.disabled = true;
+        await send('POST', `/api/settings/${b.dataset.move}/${encodeURIComponent(b.dataset.key)}/move?by=${b.dataset.by}`);
+        await load();
+      } else if (b.hasAttribute('data-delete') && form) {
+        const path = form.dataset.kind === 'stop' ? '/api/settings/stops/' : '/api/settings/trips/';
+        await send('DELETE', path + encodeURIComponent(form.dataset.key));
+        open = null;
+        await load();
+      }
+    } catch (x) {
+      if (err) err.textContent = x.message; else say(x.message);
+    }
+  });
+
+  (async () => {
+    try {
+      const me = await fetch('/osmosis/me', { cache: 'no-store', redirect: 'manual' }).then((r) => (r.ok ? r.json() : null));
+      const edit = !!me && (me.privileges || []).some((p) => p === '*' || p === 'transport:edit' || p === 'transport:*');
+      if (!edit) { say(me ? 'Alleen de eigenaar kan haltes en ritten wijzigen.' : 'Afgemeld: laad de pagina opnieuw.'); return; }
+      await load();
+      $('stops-section').hidden = false;
+      $('trips-section').hidden = false;
+    } catch (x) {
+      say(x.message);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -14,7 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** The board, the trips and the live map are behind the login. */
+/** The board, the trips, the settings and the live map are behind the login. */
 @SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0",
         "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
 @AutoConfigureMockMvc
@@ -25,7 +25,7 @@ class LoginWallTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/", "/index.html", "/api/trips", "/api/stops", "/api/board?trip=x", "/api/vehicles",
-            "/api/journey/shape", "/api/recording/stats", "/osmosis/me"})
+            "/api/journey/shape", "/api/recording/stats", "/api/lines", "/api/csrf", "/settings.html", "/osmosis/me"})
     void everyPageNeedsTheLogin(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", startsWith("https://auth.example.test/")));
@@ -34,14 +34,14 @@ class LoginWallTest {
     @ParameterizedTest
     @ValueSource(strings = {"/api/trips", "/api/recording/stats"})
     void aForgedCookieIsRefused(String path) throws Exception {
-        Cookie forged = new Cookie(SsoCookie.NAME, SsoCookie.mint("not-the-key", "osmosis", System.currentTimeMillis() / 1000 + 3600));
+        Cookie forged = new Cookie(SsoCookie.NAME, SsoCookie.mint("not-the-key", "owner", System.currentTimeMillis() / 1000 + 3600));
         mvc.perform(get(path).cookie(forged)).andExpect(status().is3xxRedirection());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/trips", "/api/recording/stats"})
     void theLoginLetsYouIn(String path) throws Exception {
-        Cookie signedIn = new Cookie(SsoCookie.NAME, SsoCookie.mint(TestCookies.KEY, "osmosis", System.currentTimeMillis() / 1000 + 3600));
+        Cookie signedIn = new Cookie(SsoCookie.NAME, SsoCookie.mint(TestCookies.KEY, "owner", System.currentTimeMillis() / 1000 + 3600));
         mvc.perform(get(path).cookie(signedIn)).andExpect(status().isOk());
     }
 

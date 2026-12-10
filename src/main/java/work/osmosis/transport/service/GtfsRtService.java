@@ -3,6 +3,7 @@ package work.osmosis.transport.service;
 import com.google.protobuf.CodedInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import work.osmosis.transport.config.TransportProperties;
@@ -12,11 +13,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Parses the OVapi GTFS-RT vehicle positions protobuf feed and returns live
- * positions for the configured lines.
+ * positions for the lines that serve the trips (see {@link LineService}).
  *
  * GTFS-RT wire layout (simplified to the fields we need):
  *   FeedMessage  { repeated FeedEntity entity = 1 }
@@ -29,7 +29,6 @@ import java.util.stream.Collectors;
 public class GtfsRtService {
 
     private static final Logger log = LoggerFactory.getLogger(GtfsRtService.class);
-    private static final String FEED_URL = "https://gtfs.ovapi.nl/nl/vehiclePositions.pb";
     private static final long CACHE_TTL_MS = 3_000;
     // ovapi rate-limits GETs on this feed (~3/min); the 15s recorder poll out-runs it, so a large
     // fraction of fetches come back 429. Re-hitting it every CACHE_TTL_MS then just keeps us pinned
@@ -39,7 +38,9 @@ public class GtfsRtService {
     private static final long RATE_LIMIT_BACKOFF_MS = 45_000;
 
     private final RestTemplate restTemplate;
-    private final Set<String> trackedPrefixes;
+    private final String feedUrl;
+    // Looked up when needed: the lines are worked out from the boards, whose ETA reads this feed.
+    private final ObjectProvider<LineService> lines;
 
     private volatile List<VehicleInfo> cachedVehicles = List.of();
     private volatile long cacheExpiry = 0;
@@ -48,21 +49,19 @@ public class GtfsRtService {
     // same stale snapshot repeatedly (which would teach the ETA model that buses freeze).
     private volatile long lastFetchAt = 0;
 
-    public GtfsRtService(RestTemplate restTemplate, TransportProperties props) {
+    public GtfsRtService(RestTemplate restTemplate, TransportProperties props, ObjectProvider<LineService> lines) {
         this.restTemplate = restTemplate;
-        // OP trip ids carry the plain line number: tram 5 -> "OP:5:".
-        this.trackedPrefixes = props.getTrackedLines().stream()
-                .map(line -> props.getTrackedOperator() + ":" + line + ":")
-                .collect(Collectors.toUnmodifiableSet());
+        this.feedUrl = props.getGtfsRtUrl();
+        this.lines = lines;
     }
 
     public List<VehicleInfo> getTrackedVehicles() {
         long now = System.currentTimeMillis();
         if (now < cacheExpiry) return cachedVehicles;
         try {
-            byte[] bytes = restTemplate.getForObject(FEED_URL, byte[].class);
+            byte[] bytes = restTemplate.getForObject(feedUrl, byte[].class);
             if (bytes != null) {
-                List<VehicleInfo> vehicles = parseFeed(bytes);
+                List<VehicleInfo> vehicles = parseFeed(bytes, lines.getObject().tripIdPrefixes());
                 cachedVehicles = vehicles;
                 cacheExpiry = now + CACHE_TTL_MS;
                 lastFetchAt = now;
@@ -94,14 +93,14 @@ public class GtfsRtService {
 
     // ── protobuf parsing ────────────────────────────────────────────────────
 
-    private List<VehicleInfo> parseFeed(byte[] bytes) throws IOException {
+    private List<VehicleInfo> parseFeed(byte[] bytes, Set<String> tracked) throws IOException {
         List<VehicleInfo> result = new ArrayList<>();
         CodedInputStream in = CodedInputStream.newInstance(bytes);
         while (!in.isAtEnd()) {
             int tag = in.readTag();
             if (fieldOf(tag) == 2 && wireOf(tag) == 2) { // entity (field 2 in FeedMessage)
                 byte[] entityBytes = in.readByteArray();
-                parseEntity(entityBytes, result);
+                parseEntity(entityBytes, tracked, result);
             } else {
                 in.skipField(tag);
             }
@@ -110,10 +109,10 @@ public class GtfsRtService {
     }
 
     // OVapi-specific structure (non-standard):
-    //   FeedEntity.field 1 = entity id string == trip_id (e.g. "2026-10-01:OP:5:1001")
+    //   FeedEntity.field 1 = entity id string == trip_id (e.g. "2030-01-01:OP:5:1234")
     //   FeedEntity.field 4 = VehiclePosition
     //     VehiclePosition.field 2 = Position  (standard has this at field 3)
-    private void parseEntity(byte[] bytes, List<VehicleInfo> out) throws IOException {
+    private void parseEntity(byte[] bytes, Set<String> tracked, List<VehicleInfo> out) throws IOException {
         CodedInputStream in = CodedInputStream.newInstance(bytes);
         String tripId = null;
         float lat = Float.NaN, lon = 0, bearing = 0, speed = 0;
@@ -133,7 +132,7 @@ public class GtfsRtService {
 
         if (tripId == null || Float.isNaN(lat)) return;
         String bareId = stripDatePrefix(tripId);
-        if (trackedPrefixes.stream().noneMatch(bareId::startsWith)) return;
+        if (tracked.stream().noneMatch(bareId::startsWith)) return;
         out.add(new VehicleInfo(bareId, extractLineNumber(bareId), lat, lon, bearing, speed));
     }
 
@@ -173,12 +172,12 @@ public class GtfsRtService {
     private static int fieldOf(int tag) { return tag >>> 3; }
     private static int wireOf(int tag)  { return tag & 0x7; }
 
-    // "2026-10-01:OP:5:1001" → "OP:5:1001"
+    // "2030-01-01:OP:5:1234" → "OP:5:1234"
     static String stripDatePrefix(String tripId) {
         return tripId.matches("\\d{4}-\\d{2}-\\d{2}:.*") ? tripId.substring(11) : tripId;
     }
 
-    // "OP:5:1001" → "5"
+    // "OP:5:1234" → "5"
     static String extractLineNumber(String bareId) {
         String[] parts = bareId.split(":");
         return parts.length < 2 ? bareId : parts[1];

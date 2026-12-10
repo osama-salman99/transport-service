@@ -20,7 +20,7 @@ import work.osmosis.transport.config.TransportProperties;
  * {@code OvapiService.panel}) hands one shared {@code CompletableFuture} to every concurrent
  * caller for the same journey. The initiator MUST complete that future however its fetch exits —
  * including on a non-{@code RuntimeException} {@code Throwable} (an {@code Error} such as an OOM
- * mid-fetch, which is a live possibility on the memory-tight server). The original code only
+ * mid-fetch, which is a live possibility on a memory-tight server). The original code only
  * completed it in a {@code catch (RuntimeException)}, so an {@code Error} removed the in-flight
  * entry (in {@code finally}) without ever completing the future — leaving every joiner parked in
  * {@code existing.join()} forever. This pins the fix.
@@ -53,7 +53,7 @@ class JourneyRouteServiceSingleFlightTest {
 
         Thread initiator = new Thread(() -> {
             try {
-                svc.stopSequence("J1", "2026-08-01");
+                svc.stopSequence("J1", "20300101");
             } catch (Throwable expected) {
                 // the Error propagates to *this* caller — that is fine and unchanged
             }
@@ -68,7 +68,7 @@ class JourneyRouteServiceSingleFlightTest {
         Map<String, CompletableFuture<List<String>>> inflight =
                 (Map<String, CompletableFuture<List<String>>>) ReflectionTestUtils.getField(svc, "inflight");
         assertNotNull(inflight);
-        CompletableFuture<List<String>> shared = inflight.get("2026-08-01\tJ1");
+        CompletableFuture<List<String>> shared = inflight.get("20300101\tJ1");
         assertNotNull(shared, "the initiator should have registered an in-flight future");
         assertFalse(shared.isDone(), "the future is not completed while the fetch is still running");
 

@@ -52,7 +52,7 @@ class JourneyRouteServiceTest {
 
     @Test
     void preferredTargetWinsEvenWhenReachedSecond() {
-        // A tram 5 from Lindelaan calls at Markt before Dorpsplein Oost; Oost is listed
+        // A tram from the station calls at the second-choice stop before the preferred one, which is listed
         // first, so it is the stop named as where you get off.
         Match m = match(List.of(FROM, MARKT, OOST), FROM, TARGETS);
         assertEquals(OOST, m.alight());
@@ -60,7 +60,7 @@ class JourneyRouteServiceTest {
 
     @Test
     void fallsBackToTheOnlyTargetReached() {
-        // A tram 4 turns off before Dorpsplein Oost: Markt is the stop it reaches.
+        // A tram that turns off before the preferred stop: the second choice is the one it reaches.
         Match m = match(List.of(FROM, MARKT, "NL:S:20"), FROM, TARGETS);
         assertEquals(MARKT, m.alight());
     }

@@ -17,7 +17,7 @@ class OvapiServiceFeedDownTest {
 
     private static OvapiService newService() {
         // isFeedDown() reads only lastSuccessfulFetchAt; the collaborators aren't touched here.
-        return new OvapiService(null, null, null);
+        return new OvapiService(null, null, null, null);
     }
 
     @Test

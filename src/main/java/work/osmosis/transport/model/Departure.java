@@ -9,7 +9,7 @@ public record Departure(
         String lineNumber,
         String destination,
         /** Which platform it leaves from, e.g. "Perron C". Only stops with numbered
-            platforms (the Lindelaan bus station, Molendijk) supply one; "" everywhere else. */
+            platforms (bus and railway stations) supply one; "" everywhere else. */
         String platform,
         /** "TRAM", "BUS" or "METRO", from drgl's own label — trams and buses get their own colour. */
         String mode,

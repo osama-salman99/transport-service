@@ -1,22 +1,25 @@
 package work.osmosis.transport.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import work.osmosis.transport.model.Stop;
-import work.osmosis.transport.model.Trip;
 
-import java.util.List;
+import java.time.ZoneId;
 
+/**
+ * The server's settings. The stops and trips are not here: they live in the database and are
+ * edited on the settings page (see {@link work.osmosis.transport.service.TripStore}).
+ */
 @ConfigurationProperties(prefix = "transport")
 public class TransportProperties {
 
     private Drgl drgl = new Drgl();
-    private List<Stop> stops = List.of();
-    private List<Trip> trips = List.of();
-    /** Operator prefix of the GTFS-RT trip ids to keep, e.g. "OP". */
-    private String trackedOperator = "OP";
-    private List<String> trackedLines = List.of();
     private long panelCacheMs = 12_000;
     private int maxResults = 12;
+    /** The time zone the departure times are in (TRANSPORT_TIME_ZONE); blank: the server's own. */
+    private String timeZone = "";
+    /** How the app introduces itself to the sites it reads (TRANSPORT_USER_AGENT). */
+    private String userAgent = "transport-board/1.0";
+    /** The live vehicle positions feed, GTFS-RT (TRANSPORT_GTFS_RT_URL). */
+    private String gtfsRtUrl = "https://gtfs.ovapi.nl/nl/vehiclePositions.pb";
 
     public static class Drgl {
         private String baseUrl;
@@ -25,32 +28,26 @@ public class TransportProperties {
         public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
     }
 
-    public Stop stopByCode(String code) {
-        return stops.stream().filter(s -> s.code().equals(code)).findFirst().orElse(null);
-    }
-
-    public Trip tripById(String id) {
-        return trips.stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
+    /** {@link #timeZone} as a zone, the server's own when it is blank. */
+    public ZoneId zone() {
+        return timeZone == null || timeZone.isBlank() ? ZoneId.systemDefault() : ZoneId.of(timeZone.trim());
     }
 
     public Drgl getDrgl() { return drgl; }
     public void setDrgl(Drgl drgl) { this.drgl = drgl; }
-
-    public List<Stop> getStops() { return stops; }
-    public void setStops(List<Stop> stops) { this.stops = stops; }
-
-    public List<Trip> getTrips() { return trips; }
-    public void setTrips(List<Trip> trips) { this.trips = trips; }
-
-    public String getTrackedOperator() { return trackedOperator; }
-    public void setTrackedOperator(String trackedOperator) { this.trackedOperator = trackedOperator; }
-
-    public List<String> getTrackedLines() { return trackedLines; }
-    public void setTrackedLines(List<String> trackedLines) { this.trackedLines = trackedLines; }
 
     public long getPanelCacheMs() { return panelCacheMs; }
     public void setPanelCacheMs(long panelCacheMs) { this.panelCacheMs = panelCacheMs; }
 
     public int getMaxResults() { return maxResults; }
     public void setMaxResults(int maxResults) { this.maxResults = maxResults; }
+
+    public String getTimeZone() { return timeZone; }
+    public void setTimeZone(String timeZone) { this.timeZone = timeZone; }
+
+    public String getUserAgent() { return userAgent; }
+    public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
+
+    public String getGtfsRtUrl() { return gtfsRtUrl; }
+    public void setGtfsRtUrl(String gtfsRtUrl) { this.gtfsRtUrl = gtfsRtUrl; }
 }

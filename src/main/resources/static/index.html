@@ -6,30 +6,46 @@
   <title>Transport</title>
   <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
   <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
-  <!-- The first screen's data is asked for here, before anything else loads: the stops, the trips and the two
-       boards under the map (the ones shown last time, or on a first opening the first two trips), all at once
-       instead of the boards waiting for the trips. The page takes each answer once (api() below); anything it
-       doesn't use is dropped. -->
+  <!-- The first screen's data is asked for here, before anything else loads: the stops, the trips, the lines and
+       the two boards under the map (the ones shown last time, or on a first opening the first trip of each of the
+       first two pairs, as the cards show them), at once instead of waiting for the page. The page takes each
+       answer once (api() below); anything it doesn't use is dropped. -->
   <script>
   (function () {
-    var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = [];
-    ['/api/stops', '/api/trips'].forEach(function (u) { b[u] = fetch(u, o); });
-    try { if (matchMedia('(min-height: 700px), (min-width: 1120px)').matches) { ids = JSON.parse(localStorage.getItem('nextup-trips')) || ['to-lindelaan', 'dorp-molendijk']; } } catch (e) {}
-    ids.slice(0, 2).forEach(function (id) {
-      if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); }
-    });
-    for (var k in b) { b[k].catch(function () {}); }
+    var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = null;
+    ['/api/stops', '/api/trips', '/api/lines'].forEach(function (u) { b[u] = fetch(u, o); b[u].catch(function () {}); });
+    function boards(list) {
+      list.slice(0, 2).forEach(function (id) {
+        if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); b[u].catch(function () {}); }
+      });
+    }
+    try {
+      if (matchMedia('(min-height: 700px), (min-width: 1120px)').matches) {
+        ids = JSON.parse(localStorage.getItem('nextup-trips'));
+        if (Array.isArray(ids)) { boards(ids); }
+        else {
+          b['/api/trips'].then(function (r) { return r.ok ? r.clone().json() : []; }).then(function (trips) {
+            var seen = {}, first = [];
+            trips.forEach(function (t) { if (!seen[t.id]) { seen[t.id] = 1; if (t.pair) { seen[t.pair] = 1; } first.push(t.id); } });
+            boards(first);
+          }).catch(function () {});
+        }
+      }
+    } catch (e) {}
   })();
   </script>
   <!-- Opening from the home screen: the parts settle into place like iOS after unlocking; light mode fades up from dark. -->
-  <script src="https://example.test/osmosis-start.js?2"></script>
+  <!-- The shared scripts come from the site's main domain: this page's address without its first part
+     (app.example.org loads them from example.org). The page works without them. -->
+<script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');
+document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>');</script>
 <script>
 /* In its first frame as a home-screen app, iOS reports no status bar (a top safe area of 0) and then
    moves the whole page down by it. The page keeps the height this phone reported last time and uses
    it from the first frame, so nothing jumps (the bar's padding takes the larger of the two). */
 (function () {
-  /* Looks for three seconds, counted in time: on some iPhones iOS reported no status bar for longer than
-     half a second, so nothing was remembered and the top sat under iOS's frosted top blur. */
+  /* Looks for three seconds, counted in time: on some iPhones iOS reports no status bar for longer than half a
+     second, so nothing was remembered and the top sat under iOS's frosted top blur. */
   var root = document.documentElement, last = 0, until = performance.now() + 3000;
   try { last = +localStorage.getItem('safe-top') || 0; } catch (e) {}
   /* Nothing remembered yet (a first start, or a fresh install): use this screen size's usual status-bar height, so the
@@ -91,7 +107,7 @@
     html { --z: 1; }
     :root {
       /* Trams are blue and buses red, so a glance tells you which stop to walk to —
-         at Lindelaan the tram stop and the bus station are a few minutes apart. */
+         a tram stop and the bus station beside it can be a few minutes apart. */
       --bus-blue:  #0d59a8;
       --bus-red:   #e02620;
       /* Filled behind white text (line badges, chips): deep enough for 4.5:1 in both themes. */
@@ -118,19 +134,13 @@
       --text-soft: #5c636e;
       --text-mute: #646b76;
       --rail:      #d9dde3;
-      --lake:      #dde8f3;
-      --lake-text: #5a7ea3;
       --shadow:    0 1px 2px rgba(16,24,40,0.04), 0 2px 10px rgba(16,24,40,0.05);
-      /* The map on a light page: the lines cast a soft shadow so they lift off it, a faint wash of
-         red where the buses run and blue where the trams do, and the lake is a flat, matte blue
-         with Vijverpark round it. Dark mode has the glow of the lines instead. */
+      /* The map on a light page: the lines cast a soft shadow so they lift off it, and a faint wash
+         of red where the buses run and blue where the trams do. Dark mode has the glow of the lines instead. */
       --ring-shade: url(#ringshade);
       --map-wash:
         radial-gradient(70% 45% at 70% 20%, rgba(224,38,32,0.07), transparent 75%),
         radial-gradient(75% 45% at 35% 85%, rgba(15,82,186,0.08), transparent 75%);
-      --lake-fill: #c9dcf0;
-      --park:      #e7f2e5;
-      --park-deep: #dcecd9;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -154,14 +164,9 @@
         --text-soft: #a3aab5;
         --text-mute: #8a919c;
         --rail:      #2c3139;
-        --lake:      #142235;
-        --lake-text: #4f6984;
         --shadow:    0 1px 2px rgba(0,0,0,0.3);
         --ring-shade: none;
         --map-wash:  none;
-        --lake-fill: #142235;
-        --park:      transparent;
-        --park-deep: transparent;
       }
     }
 
@@ -289,6 +294,22 @@
 
     .iconbtn:active { transform: scale(0.94); }
     .iconbtn svg { width: 20px; height: 20px; }
+
+    /* The way into the settings, for whoever may change the stops and trips. */
+    a.iconbtn { text-decoration: none; }
+    #settings-link[hidden] { display: none; }
+    /* No trips yet: the map's place says what to add. */
+    .mapnote {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem;
+      padding: 2rem; text-align: center;
+      color: var(--text-soft); font-size: 0.95rem;
+    }
+    .mapnote a {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.2rem;
+      border-radius: 22px; background: var(--chip); color: var(--text);
+      font-weight: 600; text-decoration: none;
+    }
 
     .clock {
       display: flex; align-items: center; gap: 0.4rem;
@@ -470,12 +491,8 @@
     .rstop-lit.TRAM { fill: var(--bus-blue); }
     .rstop-lit.BUS  { fill: var(--bus-red); }
     #homemap .rstop-glow.dim, #homemap .rstop-lit.dim { visibility: hidden; }
-    .rlake { fill: var(--lake-fill); }
-    .rpark { fill: var(--park); }
-    .rpark.deep { fill: var(--park-deep); }
     .rring-shade { fill: var(--ring-shade); pointer-events: none; }
     .rring-shade stop { stop-color: #101828; }
-    .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
     .rlabel {
       fill: var(--text); font-size: 12px; font-weight: 500;
       paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round;
@@ -696,8 +713,8 @@
     }
 
 
-    /* Which platform to stand on. Only bus stations (Lindelaan, Molendijk) report one,
-       so this chip only shows up on buses leaving from there. */
+    /* Which platform to stand on. Only bus and railway stations report one, so this chip
+       only shows up on vehicles leaving from there. */
     .perron {
       flex: none;
       margin-left: auto; /* park the chips in a tidy right-hand column */
@@ -737,7 +754,7 @@
     }
 
     /* Where to get off, on trips whose target stops are far enough apart that it matters:
-       a tram 4 from Lindelaan turns off at Markt, a 5 goes on to Dorpsplein Oost. */
+       one tram turns off at the first of them, another goes on to the next. */
     .dep-sub.alight { color: var(--text); font-weight: 600; }
 
     .dep-sub .late { color: var(--bus-red); font-weight: 600; }
@@ -1003,7 +1020,7 @@
     }
 
     /* Going into a board and back, and flipping its direction, run as view transitions (the
-       fleet's switch, as in Health): the old picture slides 24px away and fades out, the new one
+       apps' shared switch): the old picture slides 24px away and fades out, the new one
        slides in from its side once it is ready. Only the pictures move, never the live page, and
        the version tag keeps a layer of its own that never moves. While one runs, the screens'
        own CSS slide (kept for phones without view transitions) is off. Reduced motion: the
@@ -1041,6 +1058,11 @@
     <div class="screen-inner">
     <div class="bar">
       <h1>Waar ga je heen?<span class="sub" id="homesub"></span></h1>
+      <a class="iconbtn" id="settings-link" href="/settings.html" aria-label="Haltes en ritten" title="Haltes en ritten" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 18h12"/><circle cx="18" cy="18" r="2"/>
+        </svg>
+      </a>
       <div class="clock"><span class="pulse" id="pulse1"></span><span id="clock1">--:--</span></div>
     </div>
     <div id="homemap"></div>
@@ -1114,12 +1136,12 @@
 
     // Trams blue, buses red (see the :root comment). drgl says which each departure is; the
     // live-vehicle feed carries only a line number, so the map looks the mode up by line —
-    // seeded with the tram lines, and filled in from every board that loads.
+    // seeded from the lines (GET /api/lines), and filled in from every board that loads.
     const MODE_COLOUR = {
       TRAM: { css: 'var(--bus-blue)', fill: 'var(--tram-fill)', light: '#0d59a8', dark: '#4b93e8' },
       BUS:  { css: 'var(--bus-red)',  fill: 'var(--bus-fill)',  light: '#e02620', dark: '#ff5449' },
     };
-    const lineModes = { '4': 'TRAM', '5': 'TRAM' };  // every other tracked line (7, 8, 6) is a bus
+    const lineModes = {};
     const modeOf = (line) => lineModes[String(line)] || 'BUS';
     const liveryColor = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).css;
     const liveryFill = (mode) => (MODE_COLOUR[mode] || MODE_COLOUR.BUS).fill;
@@ -1138,12 +1160,14 @@
     const state = {
       stops: [],
       trips: [],
+      lines: [],        // the lines that serve the trips, each with the stops it calls at in order
       trip: null,       // the trip whose board is showing; null on the home screen
       line: null,       // the one line the board is narrowed to, or null for every line
       from: null,       // the one stop the board is narrowed to (a stop tapped on the map), or null
       deps: [],
       boardStale: false,
       liveTrips: new Set(),
+      ready: false,     // the stops and trips are in (kept or fresh)
       fetchedWall: 0,
       loaded: false,
       screen: 'home',
@@ -1155,7 +1179,7 @@
 
     // Every call to the server. When the sign-in has run out, the login wall answers with a
     // redirect to the login page; followed, that ends in a refused cross-site request that
-    // looked like "Geen verbinding". Not followed, it is told apart and said (as Home Control
+    // looked like "Geen verbinding". Not followed, it is told apart and said (as the other apps
     // does), with a button that loads the page again, which goes through the login.
     let signedOut = false;
     function api(url) {
@@ -1177,6 +1201,14 @@
     // nonsense (nothing to do but wait). fetch() only rejects with a TypeError when nothing came back.
     const failure = (e) => (signedOut ? 'signedout' : e instanceof TypeError ? 'offline' : 'server');
     $('relogin').addEventListener('click', () => location.reload());
+    fetch('/osmosis/me', { cache: 'no-store', redirect: 'manual' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        canEdit = !!me && (me.privileges || []).some((p) => p === '*' || p === 'transport:edit' || p === 'transport:*');
+        $('settings-link').hidden = !canEdit;
+        if ($('homemap').querySelector('.mapnote')) mapNote(true);
+      })
+      .catch(() => {});
     $('relogin').addEventListener('touchstart', () => {}, { passive: true });
     const esc = (s) => String(s ?? '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1214,7 +1246,7 @@
     const pageZoom = () => document.body.currentCSSZoom || 1;
 
     // ── Switching what shows ──
-    // The fleet's switch (Health's): hold the old picture until the new one is ready, then the
+    // The apps' shared switch: hold the old picture until the new one is ready, then the
     // old slides 24px away and fades out (170 ms) while the new slides in 24px from its own side
     // (280 ms). Only the transition's pictures move; the live page never does. `parts` are the
     // [element, name] pairs that slide; the rest of the page changes in place. With `ready`, the
@@ -1336,120 +1368,83 @@
     }
 
     // ── 1. Route map ─────────────────────────────────────────────────────────
-    // A schematic of the lines, not a street map: the stops are placed by hand,
-    //
-    // and each line runs between them in straight stretches and 45° bends. Coordinates are in
-    // a design space that drawHomeMap() scales to the screen; anything past the stops runs
-    // off the edge and fades out. `trip` is the board a tap opens; `side` sets lines that share
-    // a road next to each other (-1 left of the direction of travel, 1 right); `badge` is where
-    // the line's number sits, on a stretch only that line uses. A stop with `on` sits on that
-    // one line rather than in the middle of a bundle.
-    const STATIONS = [
-      { code: 'NL:S:33456', x: 311, y: 413,  label: 'Station Molendijk', at: 'tl' },
-      { code: 'NL:S:29997', x: 496,  y: 548, label: 'Dorpsplein Noord', at: 't' },
-      { code: 'NL:S:9003', x: 201, y: 803, label: 'Dorpsplein Oost', at: 'r' },
-      { code: 'NL:S:9018', x: 105,  y: 718, label: 'Dorpsplein West', at: 'b', on: '5' },
-      { code: 'NL:S:9012', x: 541, y: 153, label: 'Markt', at: 'b' },
-      { code: 'NL:S:9005', x: 376, y: 153, label: 'Lindelaan', at: 't' },
-    ];
-    // `z` is drawing order: where a line joins another it slides underneath.
-    // Bends sit between stops, never on one, so every dot stays on its line once the bends
-    // are rounded. Lines that share a road share the exact same points, so they merge into one.
-    const ROUTES = [
-      { line: '7', z: 5, trip: 'molendijk-dorp', badge: [346, 668],
-        pts: [[311, 413], [201, 123], [201, 548], [496, 548]] },
-      { line: '6', z: 2, trip: 'molendijk-dorp', badge: [377, 599],
-        pts: [[311, 413], [201, 123], [201, 169], [191, 169]] },
-      { line: '8', z: 4, trip: 'to-lindelaan', badge: [546, 548],
-        pts: [[191, 548], [201, 548], [201, 153], [376, 153]] },
-      { line: '5', z: 3, trip: 'to-lindelaan', badge: [-89, 718],
-        pts: [[191, 718], [201, 718], [201, 153], [471, 153], [-69, 213]] },
-      { line: '4', z: 1, trip: 'to-lindelaan', badge: [316, 428],
-        pts: [[141, 33], [461, 153], [471, 153], [-69, 213]] },
-    ];
-    // The part of the design space that must always be on screen: every stop and its label.
-    const FRAME = { x0: -20, x1: 330, y0: 10, y1: 640 };
-    // On a screen taller than the design, this band grows to fill it. Only straight vertical
-    // runs cross it, so the bends keep their shape.
-    // It can also shrink by up to minPx, to lift the busy Dorp stops off the bottom edge.
-    const STRETCH = { y0: 210, y1: 290, maxPx: 160, minPx: 50 };
-    // Spare height kept under the frame, where the lines simply run on off screen, so the stops
-    // people tap sit within easy reach of the thumb instead of against the bottom edge.
-    const LIFT = 0.14;
-
-    // The Vijver, a made-up lake — a landmark that makes
-    // the schematic easier to read. A plain hand-drawn outline.
-    // Drawn
-    // at its own proportions, 100 units tall, and fitted into LAKE_BOX on the map — never through
-    // the map's vertical stretch, which would squash it on short screens and pull it long on tall ones.
-    const LAKE = [[10, 0], [30, 10], [32, 60], [20, 100], [4, 80], [0, 30]];
-    const LAKE_BOX = { x0: 120, x1: 220, y0: 80, y1: 220 };
+    // A schematic of the lines that serve the trips, drawn from the stops' own positions (GET
+    // /api/stops) and the order each line calls at them (GET /api/lines). The stops keep their
+    // order north to south and west to east, but the gaps between them are evened out (the square
+    // root of each gap), so stops round the corner stay readable next to a station across town.
+    // Each line runs straight from stop to stop; past its first and last stop it carries on off the
+    // screen the way it really goes. Stops of one name close together (a tram stop and the bus
+    // station beside it) are one dot.
+    let mapNow = { stations: [], routes: [] };
+    const MERGE_M = 400;
+    function buildMap() {
+      const lat0 = state.stops.length ? state.stops.reduce((s, x) => s + x.lat, 0) / state.stops.length : 0;
+      const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
+      const metres = (lat, lon) => [lon * kx, -lat * ky];
+      const used = new Set();
+      for (const t of state.trips) for (const c of [...t.from, ...t.to]) used.add(c);
+      for (const l of state.lines) for (const c of l.stops) used.add(c);
+      const stations = [], byCode = new Map();
+      for (const s of state.stops) {
+        if (!used.has(s.code)) continue;
+        const base = s.name.replace(/\s*\([^)]*\)\s*$/, '') || s.name;
+        const [x, y] = metres(s.lat, s.lon);
+        const near = stations.find((st) => st.base === base && Math.hypot(st.mx - x, st.my - y) < MERGE_M);
+        if (near) {
+          near.codes.push(s.code);
+          near.label = base;
+          near.mx += (x - near.mx) / near.codes.length; near.my += (y - near.my) / near.codes.length;
+          byCode.set(s.code, near);
+        } else {
+          const st = { code: s.code, codes: [s.code], base, label: s.name, mx: x, my: y };
+          stations.push(st);
+          byCode.set(s.code, st);
+        }
+      }
+      // Each axis on its own: the stops in order, every gap the square root of its real length. A point
+      // between two stops lies between them in the same proportion; past the last one, the square root
+      // of how far past it.
+      const spread = (key) => {
+        const vals = [...new Set(stations.map((st) => st[key]))].sort((a, b) => a - b);
+        const at = [0];
+        for (let i = 1; i < vals.length; i++) at.push(at[i - 1] + Math.sqrt(vals[i] - vals[i - 1]));
+        const run = at[at.length - 1] || 1;
+        return (v) => {
+          if (vals.length < 2) return 0.5 + Math.sign(v - vals[0]) * Math.sqrt(Math.abs(v - vals[0])) / 40;
+          if (v <= vals[0]) return -Math.sqrt(vals[0] - v) / run;
+          const n = vals.length - 1;
+          if (v >= vals[n]) return (at[n] + Math.sqrt(v - vals[n])) / run;
+          let i = 1;
+          while (vals[i] < v) i++;
+          return (at[i - 1] + (at[i] - at[i - 1]) * (v - vals[i - 1]) / (vals[i] - vals[i - 1])) / run;
+        };
+      };
+      const fu = spread('mx'), fv = spread('my');
+      for (const st of stations) { st.u = fu(st.mx); st.v = fv(st.my); }
+      const routes = [];
+      for (const l of state.lines) {
+        const at = [];
+        for (const c of l.stops) { const st = byCode.get(c); if (st && at[at.length - 1] !== st) at.push(st); }
+        if (!at.length) continue;
+        // Which way it goes on past an end: toward where that point lands on the evened-out map.
+        const way = (p, st) => {
+          if (!p) return null;
+          const [x, y] = metres(p[0], p[1]), du = fu(x) - st.u, dv = fv(y) - st.v;
+          return Math.hypot(du, dv) > 1e-6 ? [du, dv] : null;
+        };
+        const head = way(l.head, at[0]), tail = way(l.tail, at[at.length - 1]);
+        if (at.length < 2 && !head && !tail) continue;
+        routes.push({ line: l.line, mode: l.mode, trip: l.trip, stations: at, head, tail });
+      }
+      return { stations, routes, byCode };
+    }
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
-    const LINE_W = 7, BEND_R = 30;
+    const LINE_W = 7;
     // Every stop the same size, however many lines call there. The ring's length (2πr = 72)
     // holds a whole number of red+blue twist pairs, so a striped ring has no seam.
     const STOP_R = 72 / (2 * Math.PI);
     const GOO = 4;   // how far the melt reaches: bigger rounds the joins more
-
-    // Round every corner of a polyline into a curve of about radius r, sampled into points
-    // (each corner cut back by r along both of its legs, joined by a quadratic curve).
-    function roundPath(pts, r) {
-      if (pts.length < 3) return pts;
-      const out = [pts[0]];
-      for (let i = 1; i < pts.length - 1; i++) {
-        const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
-        const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(n[0] - c[0], n[1] - c[1]);
-        const k = Math.min(r, l1 / 2, l2 / 2);
-        const a = [c[0] + (p[0] - c[0]) * k / l1, c[1] + (p[1] - c[1]) * k / l1];
-        const b = [c[0] + (n[0] - c[0]) * k / l2, c[1] + (n[1] - c[1]) * k / l2];
-        for (let t = 0; t <= 1.0001; t += 1 / 10) {
-          const u = 1 - t;
-          out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
-        }
-      }
-      out.push(pts[pts.length - 1]);
-      return out;
-    }
-
-    // The lake in screen pixels: as tall as LAKE_BOX is on this screen, centred in it, and at
-    // least wide enough to hold its name (a short screen gets it a touch wider than true).
-    function lakeOnMap(px) {
-      const [l, t] = px([LAKE_BOX.x0, LAKE_BOX.y0]), [r, b] = px([LAKE_BOX.x1, LAKE_BOX.y1]);
-      const w = Math.max(...LAKE.map((p) => p[0]));
-      const ky = (b - t) / 100, kx = Math.min(r - l, Math.max(ky * w, 66)) / w;
-      const cx = (l + r) / 2 - (w * kx) / 2;
-      return LAKE.map(([x, y]) => [cx + x * kx, t + y * ky]);
-    }
-
-    // A closed, smooth outline through the given points (Catmull-Rom turned into Béziers).
-    function blobPath(pts) {
-      const n = pts.length, P = (i) => pts[(i + n) % n];
-      let d = `M${P(0)[0].toFixed(1)},${P(0)[1].toFixed(1)}`;
-      for (let i = 0; i < n; i++) {
-        const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
-        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-        const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-        d += `C${c1.map((v) => v.toFixed(1))} ${c2.map((v) => v.toFixed(1))} ${p2.map((v) => v.toFixed(1))}`;
-      }
-      return d + 'Z';
-    }
-
-
-    // An end that leaves the frame is carried on far past it, so on any screen size the line
-    // runs into the edge fade instead of stopping in mid-air.
-    function runOff(pts) {
-      const out = pts.slice();
-      const inFrame = ([x, y]) => x >= FRAME.x0 && x <= FRAME.x1 && y >= FRAME.y0 && y <= FRAME.y1;
-      const reach = (end, prev) => {
-        const dx = end[0] - prev[0], dy = end[1] - prev[1], l = Math.hypot(dx, dy) || 1;
-        return [end[0] + dx / l * 3000, end[1] + dy / l * 3000];
-      };
-      if (!inFrame(pts[0])) out[0] = reach(pts[0], pts[1]);
-      const n = pts.length - 1;
-      if (!inFrame(pts[n])) out[n] = reach(pts[n], pts[n - 1]);
-      return out;
-    }
 
     // A stretch of tram line that a bus shares is drawn as a twisted cable: red bands wind round
     // the blue line. Each band's edges bend the way a stripe on a real twisted cable does (steep
@@ -1578,9 +1573,19 @@
     }
 
     // The glow that flows along each line, toward where a tap on it would take you. Lines that
-    // share a road share a station to time the pulses from, so their pulses move as one.
+    // share a road share a station to time the pulses from, so their pulses move as one: where the
+    // first trip of each pair gets you, the first pair's first.
     const FLOW = { dash: 34, gap: 96, ms: 2600 };
-    const FLOW_SYNC = ['NL:S:9005', 'NL:S:33456'];   // Lindelaan, else Molendijk
+    function flowSync() {
+      const seen = new Set(), out = [];
+      for (const t of state.trips) {
+        if (seen.has(t.id)) continue;
+        seen.add(t.id);
+        if (t.pair) seen.add(t.pair);
+        if (t.to.length) out.push(t.to[0]);
+      }
+      return out;
+    }
     function flowOf(r, pts, stationAt) {
       const first = tripById(r.trip);
       if (!first) return null;
@@ -1592,9 +1597,86 @@
       if (!from.length || !to.length) return null;
       const forward = Math.min(...to) > Math.min(...from);
       const line = forward ? pts : [...pts].reverse();
-      const sync = FLOW_SYNC.map((c) => stationAt(c)).filter(Boolean)
+      const sync = flowSync().map((c) => stationAt(c)).filter(Boolean)
         .map((q) => alongOn(line, q)).find((a) => a.off < 2);
       return { line, phase: sync ? sync.at : 0 };
+    }
+
+    // Where a stop's name goes, for each side it can sit on: [x, y, text-anchor].
+    function labelAt(side, x, y, r) {
+      const g = r + LINE_W / 2 + 4;
+      return {
+        r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
+        b: [x, y + g + 5, 'middle'], br: [x + g * 0.8, y + g * 0.9 + 2, 'start'],
+      }[side];
+    }
+    let measureCtx = null;
+    const textWidth = (s) => {
+      measureCtx ??= document.createElement('canvas').getContext('2d');
+      measureCtx.font = "500 12px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      return measureCtx.measureText(s).width;
+    };
+    // Each stop's name on the side where it stays on screen and clear of the lines, the other stops
+    // and the names placed before it (the stops with the most lines choose first).
+    function labelSides(stations, shapes, W, H, r) {
+      const lines = Object.values(shapes).map((pts) => resample(pts, 3));
+      const placed = [], out = new Map();
+      const busy = (st) => lines.filter((pts) => pts.some((p) => Math.hypot(p[0] - st.at[0], p[1] - st.at[1]) < 2)).length;
+      const order = [...stations].sort((a, b) => busy(b) - busy(a));
+      const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      for (const st of order) {
+        const w = textWidth(st.label) + 4;
+        let best = null;
+        ['r', 'l', 'b', 't', 'br', 'tl'].forEach((side, pref) => {
+          const [x, y, anchor] = labelAt(side, st.at[0], st.at[1], r);
+          const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+          const box = [x0, y - 8, x0 + w, y + 8];
+          let cost = pref;
+          if (box[0] < 30 || box[2] > W - 30 || box[1] < 20 || box[3] > H - 26) cost += 1000;
+          for (const o of stations) {
+            if (o !== st && overlap(box, [o.at[0] - r - LINE_W, o.at[1] - r - LINE_W, o.at[0] + r + LINE_W, o.at[1] + r + LINE_W])) cost += 300;
+          }
+          for (const b of placed) if (overlap(box, b)) cost += 500;
+          for (const pts of lines) for (const p of pts) if (p[0] > box[0] && p[0] < box[2] && p[1] > box[1] && p[1] < box[3]) cost += 2;
+          if (!best || cost < best.cost) best = { cost, side, box };
+        });
+        out.set(st, best);
+        placed.push(best.box);
+      }
+      return out;
+    }
+    // Each line's number on a stretch of it well away from the stops, their names and the other lines, on screen.
+    function badgeSpots(routes, shapes, stations, W, H, names) {
+      const out = {}, taken = [];
+      const pts = Object.fromEntries(routes.map((r) => [r.line, resample(shapes[r.line], 4)]));
+      for (const r of routes) {
+        const others = routes.filter((o) => o !== r).flatMap((o) => pts[o.line]);
+        let best = null;
+        for (const p of pts[r.line]) {
+          if (p[0] < 56 || p[0] > W - 56 || p[1] < 40 || p[1] > H - 48) continue;
+          let score = Math.min(70, ...stations.map((st) => Math.hypot(st.at[0] - p[0], st.at[1] - p[1])));
+          score += 1.5 * Math.min(30, ...others.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+          for (const q of taken) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 34) score -= 100;
+          for (const b of names) if (p[0] > b[0] - 22 && p[0] < b[2] + 22 && p[1] > b[1] - 14 && p[1] < b[3] + 14) score -= 100;
+          if (!best || score > best.score) best = { score, p };
+        }
+        const at = best ? best.p : pts[r.line][pts[r.line].length >> 1];
+        out[r.line] = at;
+        taken.push(at);
+      }
+      return out;
+    }
+
+    // No trips yet: the map's place says so, with the way to the settings for whoever may add them.
+    let canEdit = false;
+    function mapNote(on) {
+      let note = $('homemap').querySelector('.mapnote');
+      if (!on) { note?.remove(); return; }
+      if (!note) { note = document.createElement('div'); note.className = 'mapnote'; }
+      note.innerHTML = canEdit
+        ? '<span>Nog geen haltes en ritten.</span><a href="/settings.html">Voeg ze toe</a>'
+        : '<span>Nog geen haltes en ritten.</span>';
+      $('homemap').append(note);
     }
 
     function drawHomeMap() {
@@ -1604,17 +1686,17 @@
       if (!W || !H) { mapDirty = true; return; }   // hidden: draw it when it shows
       mapDirty = false;
 
-      // Uniform scale, so the 45° bends stay 45°; the frame sits centred inside the fades.
-      const pad = { x: 30, t: 20, b: 34 };
-      const fw = FRAME.x1 - FRAME.x0, fh = FRAME.y1 - FRAME.y0;
-      const sc = Math.min((W - 2 * pad.x) / fw, (H - pad.t - pad.b) / fh, 1.6);
-      const spare = H - pad.t - pad.b - fh * sc;
-      const lift = spare > 0 ? Math.min(LIFT * H, spare + STRETCH.minPx * sc) : 0;
-      const grow = Math.min(STRETCH.maxPx, spare - lift) / sc;
-      const warp = (y) => y + grow * Math.min(1, Math.max(0, (y - STRETCH.y0) / (STRETCH.y1 - STRETCH.y0)));
-      const ox = (W - fw * sc) / 2 - FRAME.x0 * sc;
-      const oy = pad.t + (H - pad.t - pad.b - lift - (fh + grow) * sc) / 2 - FRAME.y0 * sc;
-      const px = ([x, y]) => [x * sc + ox, warp(y) * sc + oy];
+      const map = mapNow = buildMap();
+      const { stations, routes } = map;
+      mapNote(!state.trips.length && state.ready);
+      // The stops fill the space inside the fades, with room round them for their names; on a tall
+      // screen some height is kept spare under them, where the lines simply run on off screen, so
+      // the stops people tap sit within easy reach of the thumb instead of against the bottom edge.
+      const sc = Math.min(1, (W - 60) / 350);
+      const pad = { l: 56, r: 56, t: 40, b: 52 };
+      const lift = H > 560 ? 0.12 * H : 0;
+      const span = [Math.max(0, W - pad.l - pad.r), Math.max(0, H - pad.t - pad.b - lift)];
+      for (const st of stations) st.at = [pad.l + st.u * span[0], pad.t + st.v * span[1]];
       const d = (pts) => 'M' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
 
       const el = (tag, attrs, parent) => {
@@ -1624,32 +1706,6 @@
         return e;
       };
       const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-label': 'Kaart van de lijnen' });
-      {
-        // Vijverpark round the lake: two soft bands of green following the shore, wider in some
-        // places than others like a real park.
-        const lake = lakeOnMap(px), n = lake.length, P = (i) => lake[(i + n) % n];
-        let area = 0;
-        for (let i = 0; i < n; i++) area += P(i)[0] * P(i + 1)[1] - P(i + 1)[0] * P(i)[1];
-        const out = Math.sign(area);
-        for (const [k, cls] of [[1, 'rpark'], [0.55, 'rpark deep']]) {
-          const ring = lake.map((p, i) => {
-            const [a, b] = [P(i - 1), P(i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-            const t = (i / n) * 2 * Math.PI, w = k * (17 + 6 * Math.sin(2 * t + 1.2) + 4 * Math.cos(3 * t - 0.4));
-            return [p[0] + out * w * (b[1] - a[1]) / l, p[1] - out * w * (b[0] - a[0]) / l];
-          });
-          el('path', { d: blobPath(ring), class: cls }, svg);
-        }
-        el('path', { d: blobPath(lake), class: 'rlake' }, svg);
-      }
-      {
-        // The name sits in the wide upper body, centred on the water at that height.
-        const lake = lakeOnMap(px), ys = lake.map((p) => p[1]);
-        const ly = Math.min(...ys) * 0.6 + Math.max(...ys) * 0.4;
-        const near = lake.filter((p) => Math.abs(p[1] - ly) < (Math.max(...ys) - Math.min(...ys)) * 0.06).map((p) => p[0]);
-        const lx = (Math.min(...near) + Math.max(...near)) / 2;
-        el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
-          .textContent = 'Vijver';
-      }
       const gFlow = el('g', { class: 'rflow' }, svg);
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
@@ -1689,10 +1745,24 @@
         melted(pts, cls, line);
       };
       const drawn = {};
-      const shapes = Object.fromEntries(ROUTES.map((r) => [r.line, clipToView(roundPath(runOff(r.pts).map(px), BEND_R * Math.min(1, sc)), W, H)]));
-      // Each line is a whole tube (colour, edge shadows, highlight), drawn in `z` order: a line
-      // that joins another runs underneath it, so the line it joins stays clean at the merge.
-      const order = [...ROUTES].sort((a, b) => a.z - b.z);
+      // Each line from stop to stop, carried on far past the screen's edge where it goes on, then cut
+      // back to just past the edge (clipToView).
+      const reach = (p, dir) => {
+        const dx = dir[0] * span[0], dy = dir[1] * span[1], n = Math.hypot(dx, dy) || 1;
+        return [p[0] + dx / n * 3000, p[1] + dy / n * 3000];
+      };
+      const shapes = Object.fromEntries(routes.map((r) => {
+        const pts = r.stations.map((st) => st.at);
+        if (r.head) pts.unshift(reach(pts[0], r.head));
+        if (r.tail) pts.push(reach(pts[pts.length - 1], r.tail));
+        return [r.line, clipToView(pts, W, H)];
+      }));
+      // Each line is a whole tube (colour, edge shadows, highlight), drawn in order: trams first,
+      // then the lines with the most stops, so a line that joins another runs underneath it.
+      const order = routes;
+      // The stops' names first, then each line's number where it is clear of them.
+      const sides = labelSides(stations, shapes, W, H, STOP_R * sc);
+      const badges = badgeSpots(routes, shapes, stations, W, H, [...sides.values()].map((s) => s.box));
       for (const r of order) {
         const mode = modeOf(r.line);
         const pts = shapes[r.line];
@@ -1702,7 +1772,7 @@
         tube(pts, r.line, mode);
         el('path', { d: path, class: 'rhit', 'data-line': r.line }, gHit);
 
-        const [bx, by] = nearestOn(pts, px(r.badge));
+        const [bx, by] = badges[r.line];
         const bw = 16 + 8 * r.line.length;
         const g = el('g', {
           class: `rbadge ${mode}`, transform: `translate(${bx.toFixed(1)},${by.toFixed(1)})`,
@@ -1715,10 +1785,7 @@
         el('text', {}, g).textContent = r.line;
       }
 
-      const stationAt = (code) => {
-        const st = STATIONS.find((x) => x.code === code);
-        return st && (st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]));
-      };
+      const stationAt = (code) => map.byCode.get(code)?.at;
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const period = FLOW.dash + FLOW.gap;
       const passes = new Map();   // station code → the moments in a cycle a pulse crosses it
@@ -1728,8 +1795,8 @@
         if (!flow) continue;
         // A pulse sits on the sync station at the start of every cycle, on every line.
         const o = ((flow.phase % period) + period) % period;
-        for (const st of STATIONS) {
-          const q = stationAt(st.code), a = q && alongOn(flow.line, q);
+        for (const st of stations) {
+          const q = st.at, a = alongOn(flow.line, q);
           if (!a || a.off > 2) continue;
           // The pulse's middle is on the stop at this fraction of the cycle.
           const f = ((((a.at - o - FLOW.dash / 2) % period) + period) % period) / period;
@@ -1786,13 +1853,13 @@
       if (still) for (const a of flowRuns) a.pause();
 
       // Stretches where a tram runs on top of a bus line get the twisted stroke.
-      const busShapes = ROUTES.filter((r) => modeOf(r.line) === 'BUS').map((r) => shapes[r.line]);
+      const busShapes = routes.filter((r) => modeOf(r.line) === 'BUS').map((r) => shapes[r.line]);
       const near = (shapeList, q) => shapeList.some((b) => {
         const [x, y] = nearestOn(b, q);
         return Math.hypot(x - q[0], y - q[1]) < 1;
       });
       const mixed = [];
-      for (const r of ROUTES) {
+      for (const r of routes) {
         if (modeOf(r.line) !== 'TRAM') continue;
         const pts = resample(shapes[r.line], 3);
         let run = [];
@@ -1846,8 +1913,8 @@
       // A twisted stretch that starts or ends at a shared stop begins at the ring's outer edge
       // instead: the stop already shows both colours, and a twist inside the ring would only peek
       // out beside it as slivers. Its red then starts on the side of the stop's red half.
-      const R0 = STOP_R * Math.min(1, sc) + LINE_W / 2;
-      const stopXY = STATIONS.map((st) => st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]));
+      const R0 = STOP_R * sc + LINE_W / 2;
+      const stopXY = stations.map((st) => st.at);
       const offStops = (run) => {
         let pts = resample(run, 1), cut = pts.slice(2, -2);
         const ends = [partSide(run, run.tram, false), partSide(run, run.tram, true)];
@@ -1903,11 +1970,11 @@
       }
 
 
-      for (const st of STATIONS) {
-        const [x, y] = st.on ? nearestOn(drawn[st.on], px([st.x, st.y])) : px([st.x, st.y]);
-        const r = STOP_R * Math.min(1, sc);
+      for (const st of stations) {
+        const [x, y] = st.at;
+        const r = STOP_R * sc;
         // A stop wears the colour of the lines that pass through it.
-        const modes = new Set(ROUTES.filter((rt) => {
+        const modes = new Set(routes.filter((rt) => {
           const [nx, ny] = nearestOn(shapes[rt.line], [x, y]);
           return Math.hypot(nx - x, ny - y) < 2;
         }).map((rt) => modeOf(rt.line)));
@@ -1953,11 +2020,7 @@
         const rc = r - LINE_W / 2 - 2.5;
         el('circle', { cx: x, cy: y, r: rc, class: `rcore ${kind === 'MIX' ? 'TRAM' : kind}` }, gStop);
         for (const a of reds) el('path', { d: arc(rc, a, true), class: 'rcore BUS' }, gStop);
-        const g = r + LINE_W / 2 + 4;
-        const [lx, ly, anchor] = {
-          r: [x + g, y, 'start'], l: [x - g, y, 'end'], t: [x, y - g - 2, 'middle'], tl: [x + r, y - g - 3, 'end'],
-          b: [x, y + g + 5, 'middle'], br: [x + g * 0.8, y + g * 0.9 + 2, 'start'],
-        }[st.at];
+        const [lx, ly, anchor] = labelAt(sides.get(st).side, x, y, r);
         el('text', {
           x: lx, y: ly, 'text-anchor': anchor, 'dominant-baseline': 'central', class: 'rlabel', 'data-stop': st.code,
         }, gStop).textContent = st.label;
@@ -1968,7 +2031,8 @@
         }, gStop);
       }
 
-      box.replaceChildren(svg);
+      box.querySelector('svg')?.remove();
+      box.prepend(svg);
       bakeMelt(svg, gGooFill, gGooEdge, W, H);
       mapDrawn = { W, H, dark: matchMedia('(prefers-color-scheme: dark)').matches };
     }
@@ -2304,8 +2368,8 @@
     }
 
     // ── Next departures under the map ───────────────────────────────────────
-    // One card per pair of trips (Lindelaan and Molendijk), each showing the direction used
-    // last and its next two departures.
+    // One card per pair of trips (the first two pairs), each showing the direction used last and
+    // its next two departures.
     const nextUp = { boards: {}, timer: null, html: '' };
     const RETURN_REFRESH_MS = 30_000;
     function nextUpTrips() {
@@ -2520,7 +2584,7 @@
     document.addEventListener('visibilitychange', () => setNextUp(state.screen === 'home' && !document.hidden));
 
     function openLine(line) {
-      const r = ROUTES.find((x) => x.line === line);
+      const r = mapNow.routes.find((x) => x.line === line);
       const trip = r && tripById(r.trip);
       if (!trip) return;
       // The tapped line picks the trip; the board starts on "Alle", the chips narrow it down.
@@ -2815,7 +2879,7 @@
       }
     }
 
-    // Any of several stops, the way you'd say it: "Dorpsplein of Markt".
+    // Any of several stops, the way you'd say it: "Dorpsplein of Station".
     function anyOf(list) {
       return list.length < 2 ? (list[0] || '') : list.slice(0, -1).join(', ') + ' of ' + list[list.length - 1];
     }
@@ -3335,8 +3399,8 @@
       const CONFIG_KEEP_MS = 7 * 864e5, BOARD_KEEP_MS = 5 * 60_000;
       let kept = null;
       try {
-        const ks = snap?.get('stops', CONFIG_KEEP_MS), kt = snap?.get('trips', CONFIG_KEEP_MS);
-        if (ks && kt) kept = { ks, kt, stops: JSON.parse(ks), trips: JSON.parse(kt) };
+        const ks = snap?.get('stops', CONFIG_KEEP_MS), kt = snap?.get('trips', CONFIG_KEEP_MS), kl = snap?.get('lines', CONFIG_KEEP_MS);
+        if (ks && kt && kl) kept = { ks, kt, kl, stops: JSON.parse(ks), trips: JSON.parse(kt), lines: JSON.parse(kl) };
       } catch (_) { kept = null; }
       function keptBoards() {
         for (const t of nextUpTrips()) {
@@ -3351,30 +3415,55 @@
           } catch (_) { /* a broken entry is simply not drawn */ }
         }
       }
-      function start(stops, trips, fromKept) {
+      function setLines(lines) {
+        state.lines = lines;
+        for (const l of lines) lineModes[l.line] = l.mode;
+      }
+      function start(stops, trips, lines, fromKept) {
         booted = true;
+        state.ready = true;
         state.stops = stops;
         state.trips = trips;
+        setLines(lines);
+        // No trips yet: no cards under the map, whose place says what to add.
+        $('nextup').style.display = trips.length ? '' : 'none';
         if (fromKept) keptBoards();
         $('homesub').textContent = '';
         show('home'); // always start on the map
         setInterval(load, POLL_MS);
         setInterval(tick, 1_000);
+        // The server works the lines out from what runs, so a new trip's lines come in a little later.
+        setInterval(refreshLines, 5 * 60_000);
+        redrawMap();
         if (fromKept) snap.drawn();
       }
+      let linesText = null;
+      async function refreshLines() {
+        if (document.hidden) return;
+        try {
+          const r = await api('/api/lines');
+          if (!r.ok) return;
+          const text = await r.text();
+          if (text === linesText) return;
+          linesText = text;
+          snap?.keep('lines', text);
+          setLines(JSON.parse(text));
+          redrawMap();
+        } catch (_) { /* the map keeps what it has */ }
+      }
       if (kept) {
-        try { start(kept.stops, kept.trips, true); } catch (_) { booted = false; kept = null; }   // not usable: as before
+        try { start(kept.stops, kept.trips, kept.lines, true); } catch (_) { booted = false; kept = null; }   // not usable: as before
       }
       async function boot() {
         if (booted && !kept) return;
-        let st, tt, stops, trips;
+        let st, tt, lt, stops, trips, lines;
         try {
-          [st, tt] = await Promise.all(['/api/stops', '/api/trips'].map(async (u) => {
+          [st, tt, lt] = await Promise.all(['/api/stops', '/api/trips', '/api/lines'].map(async (u) => {
             const r = await api(u);
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.text();
           }));
-          [stops, trips] = [JSON.parse(st), JSON.parse(tt)];
+          [stops, trips, lines] = [JSON.parse(st), JSON.parse(tt), JSON.parse(lt)];
         } catch (e) {
           if (booted) return; // drawn from what was kept; the boards say if they can't be refreshed
           $('homesub').textContent = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord — opnieuw proberen…',
@@ -3384,19 +3473,23 @@
         }
         snap?.keep('stops', st);
         snap?.keep('trips', tt);
+        snap?.keep('lines', lt);
+        linesText = lt;
         if (booted) {
           // Drawn from what was kept: only a real change is drawn, once the opening is over.
-          const same = st === kept.ks && tt === kept.kt;
+          const same = st === kept.ks && tt === kept.kt && lt === kept.kl;
           kept = null;
           if (same) return;
           await window.osmosisStartDone;
           state.stops = stops;
           state.trips = trips;
+          setLines(lines);
+          $('nextup').style.display = trips.length ? '' : 'none';
           drawNextUp();
           redrawMap();
           return;
         }
-        start(stops, trips, false);
+        start(stops, trips, lines, false);
       }
       // Retry startup with capped backoff so a transient blip on the very first /api/stops
       // fetch doesn't leave the app permanently dead — the online/visibilitychange recovery
@@ -3417,7 +3510,7 @@
 
   <!-- Build-version badge: its look, tap area and staleness check all come from the shared script. -->
   <div id="osmosis-ver">@OSMOSIS_VERSION@</div>
-  <script src="https://example.test/osmosis-badge.js"></script>
-  <script src="https://example.test/osmosis-fit.js" defer></script>
+  <script>document.write('<script src="' + osmosisRoot + '/osmosis-badge.js"><\/script>');</script>
+  <script>(function () { var s = document.createElement('script'); s.src = osmosisRoot + '/osmosis-fit.js'; s.defer = true; document.head.appendChild(s); })();</script>
 </body>
 </html>

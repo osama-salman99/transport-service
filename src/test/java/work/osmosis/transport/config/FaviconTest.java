@@ -28,7 +28,7 @@ class FaviconTest {
 
     @Test
     void thePageAsksForTheIconWithItsRelease() throws Exception {
-        mvc.perform(get("/index.html").cookie(new Cookie(SsoCookie.NAME, SsoCookie.mint("favicon-test-signing-key-0123456789", "osmosis",
+        mvc.perform(get("/index.html").cookie(new Cookie(SsoCookie.NAME, SsoCookie.mint("favicon-test-signing-key-0123456789", "owner",
                         System.currentTimeMillis() / 1000 + 3600)))
                         .accept(MediaType.TEXT_HTML))
                 .andExpect(status().isOk())

@@ -26,7 +26,7 @@ class FontsTest {
     static final String KEY = "fonts-test-signing-key-0123456789";
 
     private static final Cookie OWNER = new Cookie(SsoCookie.NAME,
-            SsoCookie.mint(KEY, "osmosis", System.currentTimeMillis() / 1000 + 3600));
+            SsoCookie.mint(KEY, "owner", System.currentTimeMillis() / 1000 + 3600));
 
     @Autowired
     MockMvc mvc;

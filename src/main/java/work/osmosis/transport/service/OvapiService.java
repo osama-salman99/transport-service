@@ -43,7 +43,6 @@ import java.util.regex.Pattern;
 public class OvapiService {
 
     private static final Logger log = LoggerFactory.getLogger(OvapiService.class);
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final Pattern JOURNEY_PATTERN = Pattern.compile("/journey/([^/]+)/([0-9]{8})/");
     private static final int FETCH_TIMEOUT_MS = 10_000;
@@ -69,6 +68,8 @@ public class OvapiService {
     private static final long FEED_DOWN_MS = Duration.ofMinutes(5).toMillis();
 
     private final TransportProperties props;
+    private final TripStore store;
+    private final ZoneId zone;
     private final JourneyRouteService routes;
     private final EtaService eta;
     private final Map<String, CachedPanel> panelCache = new ConcurrentHashMap<>();
@@ -87,8 +88,10 @@ public class OvapiService {
     // the honest "outage" signal to show a user. Seeded at startup.
     private volatile long lastSuccessfulFetchAt = System.currentTimeMillis();
 
-    public OvapiService(TransportProperties props, JourneyRouteService routes, EtaService eta) {
+    public OvapiService(TransportProperties props, TripStore store, JourneyRouteService routes, EtaService eta) {
         this.props = props;
+        this.store = store;
+        this.zone = props == null ? ZoneId.systemDefault() : props.zone();
         this.routes = routes;
         this.eta = eta;
     }
@@ -142,14 +145,14 @@ public class OvapiService {
      */
     @Scheduled(initialDelay = 2_000, fixedDelay = 90_000)
     public void warmCaches() {
-        ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
+        ZonedDateTime now = ZonedDateTime.now(zone);
         try {
-            List<JourneyAtStop> journeys = props.getStops().parallelStream()
+            List<JourneyAtStop> journeys = store.stops().parallelStream()
                     .flatMap(s -> panel(s.code(), now).values().stream())
                     .toList();
             journeys.parallelStream()
                     .forEach(j -> routes.stopSequence(j.journeyId(), j.journeyDate()));
-            log.debug("Warmed {} journeys across {} stops", journeys.size(), props.getStops().size());
+            log.debug("Warmed {} journeys across {} stops", journeys.size(), store.stops().size());
         } catch (Exception e) {
             log.warn("Cache warm-up failed: {}", e.getMessage());
         }
@@ -158,19 +161,19 @@ public class OvapiService {
     /**
      * {@code from}, when it is one of the trip's boarding stops, keeps the board to that stop
      * alone. Without it a tram is listed only at the most preferred stop it calls at, so a stop
-     * further down the list (Dorpsplein West) would never show a departure of its own.
+     * further down the list would never show a departure of its own.
      */
     public BoardResponse getBoard(String tripId, String from) {
-        Trip trip = props.tripById(tripId);
+        Trip trip = store.tripById(tripId);
         if (trip == null) return new BoardResponse(null, List.of(), List.of(), false);
 
         List<String> boarding = from != null && trip.from().contains(from) ? List.of(from) : trip.from();
         List<Stop> stops = boarding.stream()
-                .map(props::stopByCode)
+                .map(store::stopByCode)
                 .filter(java.util.Objects::nonNull)
                 .toList();
 
-        ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
+        ZonedDateTime now = ZonedDateTime.now(zone);
 
         // Everything still due at each boarding stop, most preferred stop first.
         List<Pending> pending = new ArrayList<>();
@@ -193,8 +196,8 @@ public class OvapiService {
         Set<String> listed = new HashSet<>();
         for (Pending p : pending) {
             JourneyAtStop j = p.journey();
-            // A tram 5 calls at Dorpsplein West, Oost and Markt in turn; list it once,
-            // at the most preferred stop it has yet to leave. `pending` is in preference order,
+            // A tram that calls at stops A, B and C in turn is listed once, at the most preferred
+            // stop it has yet to leave. `pending` is in preference order,
             // and a stop it has already left was dropped above, so the first hit is the one.
             if (listed.contains(j.journeyId())) continue;
             // An unknown route (fetch failed) is dropped rather than guessed at.
@@ -202,7 +205,7 @@ public class OvapiService {
                     j.journeyId(), j.journeyDate(), p.stop().code(), trip.to());
             if (!m.takesYouThere()) continue;
             listed.add(j.journeyId());
-            Stop alight = props.stopByCode(m.alight());
+            Stop alight = store.stopByCode(m.alight());
             out.add(toDeparture(p.stop(), j, alight != null ? alight.name() : "",
                     routes.rideMinutes(j.journeyId(), j.journeyDate(), p.stop().code(), m.alight())));
         }
@@ -235,9 +238,9 @@ public class OvapiService {
      * ETA model can later be trained against actual arrivals.
      */
     public List<PanelSnapshot> snapshotPanels() {
-        ZonedDateTime now = ZonedDateTime.now(AMSTERDAM);
+        ZonedDateTime now = ZonedDateTime.now(zone);
         List<PanelSnapshot> out = new ArrayList<>();
-        for (Stop stop : props.getStops()) {
+        for (Stop stop : store.stops()) {
             for (JourneyAtStop j : panel(stop.code(), now).values()) {
                 out.add(new PanelSnapshot(stop.code(), j.journeyId(), j.journeyDate(),
                         j.lineNumber(), j.destination(),
@@ -246,6 +249,16 @@ public class OvapiService {
             }
         }
         return out;
+    }
+
+    /** One journey due at a stop: which line, which kind of vehicle. For working out the map's lines. */
+    public record JourneyAt(String journeyId, String journeyDate, String lineNumber, String mode) {}
+
+    /** The journeys on one stop's panel, from the warm cache when it has them. */
+    public List<JourneyAt> journeysAt(String stopCode) {
+        return panel(stopCode, ZonedDateTime.now(zone)).values().stream()
+                .map(j -> new JourneyAt(j.journeyId(), j.journeyDate(), j.lineNumber(), j.mode()))
+                .toList();
     }
 
     private record Pending(Stop stop, JourneyAtStop journey) {}
@@ -289,7 +302,7 @@ public class OvapiService {
         } finally {
             // Guarantee the future is completed no matter how we leave. A normal return
             // already completed it; a RuntimeException *or* an Error (e.g. an OOM mid-fetch
-            // on this memory-tight server -- fetchPanel only swallows Exception, so an Error
+            // on a memory-tight server -- fetchPanel only swallows Exception, so an Error
             // propagates) would otherwise leave it forever unresolved, hanging every
             // concurrent caller parked in existing.join() above. Complete it empty (matching
             // the graceful-degradation elsewhere) before dropping the inflight entry; the
@@ -305,7 +318,7 @@ public class OvapiService {
 
         try {
             Document doc = Jsoup.connect(url)
-                    .userAgent("transport.example.test/1.0")
+                    .userAgent(props.getUserAgent())
                     .timeout(FETCH_TIMEOUT_MS)
                     .get();
             // We reached drgl (HTTP 200) — the feed is up even if this panel is empty (quiet hour).
@@ -352,7 +365,7 @@ public class OvapiService {
         // "10:56 +27" | "11:25"
         try {
             LocalTime time = LocalTime.parse(text.split("\\s+")[0], TIME_FMT);
-            ZonedDateTime dt = ZonedDateTime.of(now.toLocalDate(), time, AMSTERDAM);
+            ZonedDateTime dt = ZonedDateTime.of(now.toLocalDate(), time, zone);
             // Just after midnight a 23:5x departure belongs to yesterday, not tomorrow.
             if (dt.minusHours(12).isAfter(now)) dt = dt.minusDays(1);
             else if (dt.plusHours(12).isBefore(now)) dt = dt.plusDays(1);
@@ -374,7 +387,7 @@ public class OvapiService {
         return 0;
     }
 
-    /** drgl labels each departure "Tram • OP" or "Bus • OP"; trams and buses get their own colour. */
+    /** drgl labels each departure "Tram • <operator>" or "Bus • <operator>"; trams and buses get their own colour. */
     static String modeOf(String productCategory) {
         String c = productCategory.trim().toLowerCase(java.util.Locale.ROOT);
         if (c.startsWith("tram")) return "TRAM";

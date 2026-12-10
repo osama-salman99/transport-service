@@ -13,7 +13,7 @@ class OvapiServiceSortTest {
     private static Departure dep(String id, long expectedEpochMs) {
         return new Departure(
                 "STOP", "Stop", "10:00", "10:00", 0, "5", id, "", "TRAM", "",
-                expectedEpochMs, "j-" + id, "2026-07-29", null, null);
+                expectedEpochMs, "j-" + id, "20300101", null, null);
     }
 
     /**

@@ -1,16 +1,31 @@
 server:
   port: 8140
-  # Bind loopback only: the service sits behind Caddy on 127.0.0.1 and is
-  # health-checked over localhost, so it never needs a public interface. ufw
-  # already blocks the port from outside, this is the matching defence in depth.
+  # Loopback only: a web server in front terminates TLS and passes requests on.
   address: 127.0.0.1
 
 spring:
+  web:
+    error:
+      # Lets the settings page show why a change was refused.
+      include-message: always
+  datasource:
+    # PostgreSQL, which two copies of the app can share while one hands over to the other.
+    # The password comes from the environment (TRANSPORT_DB_PASSWORD).
+    url: ${TRANSPORT_DB_URL:jdbc:postgresql://localhost:5432/transport}
+    username: ${TRANSPORT_DB_USER:transport}
+    password: ${TRANSPORT_DB_PASSWORD:}
+    hikari:
+      # Kept small: several apps can share one PostgreSQL server's connections.
+      maximum-pool-size: 3
+  sql:
+    init:
+      # schema.sql makes any missing table at start.
+      mode: always
   task:
     scheduling:
-      # Spring's default @Scheduled pool is a single thread, which serializes all five scheduled
-      # jobs -- one cache-warmer, one scrape-freshness monitor, two ML recorders, and a daily
-      # gzip/prune compaction -- behind one another. Under a
+      # Spring's default @Scheduled pool is a single thread, which serializes all the scheduled
+      # jobs -- the cache-warmer, the scrape-freshness monitor, the lines, two ML recorders, and a
+      # daily gzip/prune compaction -- behind one another. Under a
       # slow drgl (each fetch has a 10-15s timeout) a warmCaches run can delay a recorder tick,
       # jittering the 15s/60s sampling cadence the ETA training set depends on. A small pool lets
       # them run independently; nothing hangs either way (every outbound call is timeout-bounded).
@@ -19,8 +34,8 @@ spring:
 
 management:
   server:
-    # Actuator on its own 127.0.0.1-only port, never proxied. The deployer polls it to decide
-    # rollback; on the main port the SSO wall's 302 would read as healthy.
+    # Health on its own 127.0.0.1-only port, never proxied, for a deployer to check; on the main
+    # port the sign-in wall's redirect would read as healthy.
     port: 8141
     address: 127.0.0.1
   endpoints:
@@ -29,18 +44,25 @@ management:
         include: health
   endpoint:
     health:
-      # Hide component details: `always` would show diskSpace (VPS total/free bytes), the install
-      # path and the drgl freshness signal. `never` returns just {"status":"UP"}.
+      # Hide component details: `always` would show the server's disk space, the install path
+      # and the drgl freshness signal. `never` returns just {"status":"UP"}.
       show-details: never
 
 transport:
   drgl:
     base-url: https://drgl.nl
-  # Records live bus positions + schedule/delay over time, to build a training set for a
+  # The time zone of the departure times (TRANSPORT_TIME_ZONE, e.g. Europe/Amsterdam). Empty: the server's own.
+  time-zone: ${TRANSPORT_TIME_ZONE:}
+  # How the app introduces itself to drgl (TRANSPORT_USER_AGENT).
+  user-agent: ${TRANSPORT_USER_AGENT:transport-board/1.0}
+  # The live vehicle positions, a public GTFS-RT feed (TRANSPORT_GTFS_RT_URL).
+  gtfs-rt-url: ${TRANSPORT_GTFS_RT_URL:https://gtfs.ovapi.nl/nl/vehiclePositions.pb}
+  # Records live vehicle positions + schedule/delay over time, to build a training set for a
   # future live-location ETA model (no historical archive is freely licensable). Daily JSONL
   # under `dir` (survives deploys), gzipped after the day ends and pruned past retention.
+  # Off unless TRANSPORT_RECORDING_ENABLED=true.
   recording:
-    enabled: true
+    enabled: ${TRANSPORT_RECORDING_ENABLED:false}
     dir: data
     position-interval-ms: 15000
     board-interval-ms: 60000
@@ -48,80 +70,13 @@ transport:
   # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
   panel-cache-ms: 12000
   max-results: 12
-  # Which vehicles to pull out of the GTFS-RT feed: OP trip ids look like "OP:5:1001"
-  # (operator, line, trip) and match drgl's journey ids exactly. Only the lines that serve
-  # one of the trips below are worth drawing on the live map.
-  tracked-operator: OP
-  tracked-lines: ["4", "5", "7", "8", "6"]
-  # Coordinates are the midpoint of the stop's OpenStreetMap platforms. Lindelaan has two
-  # separate stops — the tram stop on the Lindelaan and the bus station beside the
-  # railway station — and drgl files them under different codes, so both are listed.
-  stops:
-    - code: "NL:S:9003"
-      name: "Dorpsplein Oost"
-      lat: 10.91434
-      lon: 20.02526
-    - code: "NL:S:9012"
-      name: "Markt"
-      lat: 10.12176
-      lon: 20.49692
-    - code: "NL:S:9018"
-      name: "Dorpsplein West"
-      lat: 10.45047
-      lon: 20.85155
-    - code: "NL:S:9005"
-      name: "Lindelaan (tram)"
-      lat: 10.40707
-      lon: 20.40092
-    - code: "NL:S:10039"
-      name: "Lindelaan (bus)"
-      lat: 10.55864
-      lon: 20.56985
-    - code: "NL:S:29997"
-      name: "Dorpsplein Noord"
-      lat: 10.75239
-      lon: 20.31724
-    - code: "NL:S:33456"
-      name: "Station Molendijk"
-      lat: 10.05099
-      lon: 20.71689
-  # The trips the board offers. A vehicle is listed only if its own journey calls at one of
-  # the `from` stops and then, later, at one of the `to` stops — so no per-line allow-list is
-  # needed, and a 5 heading out to Eindplein never shows up as "towards Lindelaan".
-  # Both lists are in order of preference: a tram that calls at several `from` stops is shown
-  # once, at the first one listed, and `to` picks the stop named as where you get off.
-  # `pair` is the trip in the opposite direction, which the board's swap button flips to.
-  trips:
-    - id: to-lindelaan
-      name: "Naar Lindelaan"
-      pair: to-dorp
-      from: ["NL:S:9003", "NL:S:9012", "NL:S:9018"]
-      to: ["NL:S:9005", "NL:S:10039"]
-    - id: to-dorp
-      name: "Naar Dorp"
-      pair: to-lindelaan
-      show-alight: true
-      from: ["NL:S:9005", "NL:S:10039"]
-      to: ["NL:S:9003", "NL:S:9012", "NL:S:9018"]
-    # The 6 stops at Dorpsplein Oost; the 7 ends at Dorpsplein Noord, a short walk away.
-    # Both are listed so you can take whichever leaves first; each row says where to get off
-    # (or, going to Molendijk, where to get on). Listed Molendijk-bound first, so the swap
-    # button has "Naar Dorp" on the right, as it does for Lindelaan.
-    - id: dorp-molendijk
-      name: "Naar Molendijk"
-      pair: molendijk-dorp
-      from: ["NL:S:9003", "NL:S:29997"]
-      to: ["NL:S:33456"]
-    - id: molendijk-dorp
-      name: "Naar Dorp"
-      pair: dorp-molendijk
-      show-alight: true
-      from: ["NL:S:33456"]
-      to: ["NL:S:9003", "NL:S:29997"]
+  # The stops and trips are in the database, edited on the settings page (/settings.html); the
+  # lines that serve them, and the vehicles the live map shows, are worked out from what runs.
 
 osmosis:
   auth:
-    # This service's privilege prefix: transport:view reads the board, the page needs any transport:*.
+    # This service's privilege prefix: transport:view reads the board, transport:edit changes the
+    # stops and trips; the pages need any transport:*.
     service: transport
     app-name: Transport
     public-paths: /manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-dark.png

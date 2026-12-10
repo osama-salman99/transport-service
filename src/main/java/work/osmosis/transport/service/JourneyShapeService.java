@@ -20,8 +20,7 @@ import java.util.regex.Pattern;
  * The drawn shape of a single bus journey, for the "route ahead" overlay on the live map.
  *
  * <p>drgl exposes {@code /journey/{id}/{date}/polyline} as {@code {"polyLines":[<google-encoded>]}}.
- * This is on a public, un-walled board, so the id and date are pinned to a strict shape before
- * they ever reach drgl — only a well-formed journey id (operator:line:trip) can, which keeps the endpoint from
+ * The id and date are pinned to a strict shape before they ever reach drgl — only a well-formed journey id (operator:line:trip) can, which keeps the endpoint from
  * being usable as an open proxy (the reason the old raw pass-through proxy was removed).
  */
 @Service
@@ -32,8 +31,7 @@ public class JourneyShapeService {
     private static final Pattern ID_RE = Pattern.compile("[A-Z]{2,8}:\\d+:\\d+");
     private static final Pattern DATE_RE = Pattern.compile("\\d{8}");
     private static final long CACHE_TTL_MS = 5 * 60_000;   // a journey's shape does not change
-    // Cache an *empty* result too, on a short TTL: this is a public, un-walled endpoint, so
-    // without a negative cache a bogus or shape-less id drives a fresh drgl fetch on every
+    // Cache an *empty* result too, on a short TTL: without a negative cache a bogus or shape-less id drives a fresh drgl fetch on every
     // single request (an outbound-amplification lever). Mirrors JourneyRouteService.
     private static final long NEGATIVE_TTL_MS = 45_000;
     // Bound the map so distinct ids can't grow it without limit (same guard as JourneyRouteService).

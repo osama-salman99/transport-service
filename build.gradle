@@ -19,13 +19,19 @@ repositories {
     mavenCentral()
 }
 
+// The PostgreSQL driver's newest release (security fixes); Spring Boot 4.2.0 still brings 42.7.14.
+ext['postgresql.version'] = '42.7.15'
+
 dependencies {
-    // The fleet's single-sign-on wall: default-DENY, so every page is behind auth.example.test.
+    // The single-sign-on wall: default-DENY, so every page is behind the sign-in.
     implementation project(':auth-core')
     implementation project(':version-core')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-restclient'
+    // The stops and trips, in PostgreSQL so two copies can share them while a deploy hands over.
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    runtimeOnly 'org.postgresql:postgresql'
     implementation 'org.jsoup:jsoup:1.24.1'
     implementation 'com.google.protobuf:protobuf-java:4.36.2'
 
@@ -34,6 +40,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-resttestclient'
     testImplementation 'org.springframework.boot:spring-boot-restclient'
     testImplementation 'org.springframework.security:spring-security-test'
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 // Bake the build version into the frontend badge and the /version resource
@@ -41,7 +48,7 @@ dependencies {
 processResources {
     def osmosisVersion = (project.findProperty('osmosisVersion') ?: 'dev').toString()
     inputs.property('osmosisVersion', osmosisVersion)
-    filesMatching(['static/index.html', 'osmosis-version']) {
+    filesMatching(['static/index.html', 'static/settings.html', 'osmosis-version']) {
         filter(ReplaceTokens, tokens: [OSMOSIS_VERSION: osmosisVersion])
     }
 }

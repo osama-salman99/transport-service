@@ -25,13 +25,22 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
         "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
 class EveryEndpointDeclaresAPrivilegeTest {
 
-    static final Map<String, String> EXPECTED = Map.of(
-            "GET /api/stops", "transport:view",
-            "GET /api/trips", "transport:view",
-            "GET /api/board", "transport:view",
-            "GET /api/vehicles", "transport:view",
-            "GET /api/journey/shape", "transport:view",
-            "GET /api/recording/stats", "transport:view");
+    static final Map<String, String> EXPECTED = Map.ofEntries(
+            Map.entry("GET /api/stops", "transport:view"),
+            Map.entry("GET /api/trips", "transport:view"),
+            Map.entry("GET /api/lines", "transport:view"),
+            Map.entry("GET /api/board", "transport:view"),
+            Map.entry("GET /api/vehicles", "transport:view"),
+            Map.entry("GET /api/journey/shape", "transport:view"),
+            Map.entry("GET /api/recording/stats", "transport:view"),
+            Map.entry("GET /api/csrf", "transport:edit"),
+            Map.entry("PUT /api/settings/stops/{code}", "transport:edit"),
+            Map.entry("DELETE /api/settings/stops/{code}", "transport:edit"),
+            Map.entry("POST /api/settings/stops/{code}/move", "transport:edit"),
+            Map.entry("POST /api/settings/trips", "transport:edit"),
+            Map.entry("PUT /api/settings/trips/{id}", "transport:edit"),
+            Map.entry("DELETE /api/settings/trips/{id}", "transport:edit"),
+            Map.entry("POST /api/settings/trips/{id}/move", "transport:edit"));
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

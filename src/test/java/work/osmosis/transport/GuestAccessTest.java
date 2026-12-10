@@ -20,16 +20,16 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Signed-in people who are not the owner hold what osmosis-auth (faked here) says. Transport has no
- * endpoint that changes anything, so transport:view opens all of it; a lights-only guest gets the
- * "no access" page, never the login.
+ * Signed-in people who are not the owner hold what osmosis-auth (faked here) says: transport:view reads
+ * everything but changes nothing; a guest with only another app's privilege gets the "no access"
+ * page, never the login.
  */
 @SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0"})
 @AutoConfigureMockMvc
 class GuestAccessTest {
 
     static final FakeAuthServer AUTH = FakeAuthServer.start()
-            .grant("alice", "home-control:lights")
+            .grant("alice", "other-app:view")
             .grant("viewer", "transport:view")
             .grant("other", "transport:other");
 
@@ -48,7 +48,7 @@ class GuestAccessTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/", "/index.html", "/api/trips", "/api/recording/stats", "/osmosis/me"})
-    void aLightsGuestGetsTheNoAccessPage(String path) throws Exception {
+    void anotherAppsGuestGetsTheNoAccessPage(String path) throws Exception {
         mvc.perform(get(path).cookie(TestCookies.alice()).accept(MediaType.TEXT_HTML))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Location"))
@@ -59,7 +59,7 @@ class GuestAccessTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/trips", "/api/stops", "/api/vehicles", "/osmosis/me"})
-    void aLightsGuestGetsNoAccessAsJson(String path) throws Exception {
+    void anotherAppsGuestGetsNoAccessAsJson(String path) throws Exception {
         mvc.perform(get(path).cookie(TestCookies.alice()).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Location"))

@@ -1,4 +1,3 @@
-/* transport's colour. Written by the icon generator from colours.mjs, the one place it is
-   written down, along with the icons beside this file: change it there, never here. */
+/* Transport's colour, the same one its icons use. */
 :root { --brand: #4996F5; --brand-ink: #4996F5; --brand-deep: #163866; --transport: #4996F5; --transport-ink: #4996F5; }
 @media (prefers-color-scheme: light) { :root { --brand-ink: #246EC2; --transport-ink: #246EC2; } }

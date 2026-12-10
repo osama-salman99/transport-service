@@ -210,7 +210,7 @@ public class JourneyRouteService {
         String url = props.getDrgl().getBaseUrl() + "/journey/" + journeyId + "/" + journeyDate;
         try {
             Document doc = Jsoup.connect(url)
-                    .userAgent("transport.example.test/1.0")
+                    .userAgent(props.getUserAgent())
                     .timeout(FETCH_TIMEOUT_MS)
                     .get();
 

@@ -23,7 +23,7 @@ class JourneyRideMinutesTest {
     private static final String TERMINUS = "NL:S:9023";
 
     private static List<Call> tram() throws Exception {
-        try (InputStream in = JourneyRideMinutesTest.class.getResourceAsStream("/drgl-journey-5.html")) {
+        try (InputStream in = JourneyRideMinutesTest.class.getResourceAsStream("/drgl-journey.html")) {
             String html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             return JourneyRouteService.parseCalls(Jsoup.parse(html));
         }
@@ -44,7 +44,7 @@ class JourneyRideMinutesTest {
         List<Call> calls = tram();
         assertEquals(4, JourneyRouteService.rideMinutes(calls, STATION, MARKET));
         assertEquals(3, JourneyRouteService.rideMinutes(calls, STATION, SQUARE));
-        // Oost lists a departure (23:53) separately from its arrival; the ride starts at departure.
+        // The market lists a departure (23:53) separately from its arrival; the ride starts at departure.
         assertEquals(6, JourneyRouteService.rideMinutes(calls, MARKET, TERMINUS));
     }
 

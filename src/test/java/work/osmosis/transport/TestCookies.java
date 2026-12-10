@@ -18,7 +18,7 @@ final class TestCookies {
 
     /** The contract's test key; the two vectors below are signed with it. */
     static final String KEY = "test-signing-key-0123456789";
-    /** Contract vector: the owner {@code osmosis}, v1, expiring 2100-01-01. */
+    /** The owner {@code owner}, v1, expiring 2100-01-01. */
     static final String OWNER_V1 =
             "b3duZXI6NDEwMjQ0NDgwMDo0N2RlODcxNDA1MmFlN2VmMzgxMWQ1M2YwMWQ1ZmRmMWMyNGE1ZDc0MThjZjBmYmEzYWFjMTMyNjg5NjFjNzNh";
     /** Contract vector: the user {@code alice}, v2, expiring 2100-01-01. */

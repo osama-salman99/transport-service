@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import work.osmosis.transport.config.TransportProperties;
 import work.osmosis.transport.model.VehicleInfo;
 
 import java.io.IOException;
@@ -13,7 +14,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,8 +40,6 @@ import static java.nio.file.StandardOpenOption.CREATE;
 public class TelemetryRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryRecorder.class);
-    private static final DateTimeFormatter DAY =
-            DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("Europe/Amsterdam"));
 
     private final GtfsRtService gtfs;
     // Fetch-time of the last vehicle snapshot we recorded — so recordPositions skips a snapshot
@@ -50,16 +48,18 @@ public class TelemetryRecorder {
     private final OvapiService ovapi;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    private final DateTimeFormatter day;
     private final boolean enabled;
     private final Path dir;
     private final int retentionDays;
 
-    public TelemetryRecorder(GtfsRtService gtfs, OvapiService ovapi,
-                             @Value("${transport.recording.enabled:true}") boolean enabled,
+    public TelemetryRecorder(GtfsRtService gtfs, OvapiService ovapi, TransportProperties props,
+                             @Value("${transport.recording.enabled:false}") boolean enabled,
                              @Value("${transport.recording.dir:data}") String dir,
                              @Value("${transport.recording.retention-days:60}") int retentionDays) {
         this.gtfs = gtfs;
         this.ovapi = ovapi;
+        this.day = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(props.zone());
         this.enabled = enabled;
         this.dir = Path.of(dir);
         this.retentionDays = retentionDays;
@@ -77,8 +77,8 @@ public class TelemetryRecorder {
         if (vehicles.isEmpty()) return;
         // Skip an unchanged snapshot: during a 429 backoff getTrackedVehicles serves the last-good
         // snapshot for up to 45s, and appending it again under a fresh timestamp fabricates
-        // "movement" (a sub-agent measured ~76% byte-identical consecutive rows in the live
-        // recording). Only record when the underlying fetch actually advanced.
+        // "movement" (most consecutive rows came out byte-identical that way). Only record when
+        // the underlying fetch actually advanced.
         long fetchAt = gtfs.lastFetchAt();
         if (fetchAt == lastPosFetchAt) return;
         lastPosFetchAt = fetchAt;
@@ -110,7 +110,7 @@ public class TelemetryRecorder {
     @Scheduled(initialDelay = 120_000, fixedDelay = 6 * 3_600_000L)
     public void compact() {
         if (!enabled || !Files.isDirectory(dir)) return;
-        String today = DAY.format(Instant.now());
+        String today = day.format(Instant.now());
         long cutoff = System.currentTimeMillis() - retentionDays * 86_400_000L;
         try (var files = Files.list(dir)) {
             files.forEach(p -> {
@@ -127,10 +127,8 @@ public class TelemetryRecorder {
 
     /**
      * A cheap summary of what's been recorded so far — day coverage, file counts, bytes, and the
-     * current day's row counts. Public and un-walled like the rest of the board, so an external
-     * check (e.g. a scheduled reminder that can't reach the VPS) can report real progress toward
-     * having enough data to train the ETA model. Only the current day's file is line-counted;
-     * gzipped days report bytes only.
+     * current day's row counts, to follow progress toward having enough data to train the ETA
+     * model. Only the current day's file is line-counted; gzipped days report bytes only.
      */
     public Map<String, Object> stats() {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -198,7 +196,7 @@ public class TelemetryRecorder {
         if (content.length() == 0) return;
         try {
             Files.createDirectories(dir);
-            Path f = dir.resolve(prefix + "-" + DAY.format(Instant.now()) + ".jsonl");
+            Path f = dir.resolve(prefix + "-" + day.format(Instant.now()) + ".jsonl");
             Files.writeString(f, content, CREATE, APPEND);
         } catch (IOException e) {
             log.warn("recording {} failed: {}", prefix, e.getMessage());
