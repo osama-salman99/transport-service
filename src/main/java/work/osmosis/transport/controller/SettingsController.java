@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import work.osmosis.transport.model.Stop;
 import work.osmosis.transport.model.Trip;
+import work.osmosis.transport.service.MapDrawingStore;
 import work.osmosis.transport.service.TripStore;
 
 import java.util.Map;
@@ -26,9 +27,11 @@ import java.util.Map;
 public class SettingsController {
 
     private final TripStore store;
+    private final MapDrawingStore drawing;
 
-    public SettingsController(TripStore store) {
+    public SettingsController(TripStore store, MapDrawingStore drawing) {
         this.store = store;
+        this.drawing = drawing;
     }
 
     /** The token the settings page needs before it may change anything. */
@@ -76,6 +79,20 @@ public class SettingsController {
     @PostMapping("/api/settings/trips/{id}/move")
     public ResponseEntity<Void> moveTrip(@PathVariable String id, @RequestParam int by) {
         store.moveTrip(id, by);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Stores a hand-drawn map for the home screen (its shape: docs/map-drawing.md). */
+    @PutMapping(value = "/api/settings/map-drawing", consumes = "application/json")
+    public ResponseEntity<Void> saveMapDrawing(@RequestBody String body) {
+        drawing.save(body);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Removes it: the map is drawn from the stops' positions again. */
+    @DeleteMapping("/api/settings/map-drawing")
+    public ResponseEntity<Void> deleteMapDrawing() {
+        drawing.clear();
         return ResponseEntity.noContent().build();
     }
 }

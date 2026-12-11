@@ -34,3 +34,9 @@ CREATE TABLE IF NOT EXISTS seen_line (
     tail_lon  DOUBLE PRECISION,
     last_seen BIGINT        NOT NULL
 );
+
+-- An optional hand-drawn map for the home screen (MapDrawingStore): one row, id 1, holding JSON.
+CREATE TABLE IF NOT EXISTS map_drawing (
+    id   INTEGER        PRIMARY KEY,
+    body VARCHAR(70000) NOT NULL
+);

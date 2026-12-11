@@ -13,7 +13,7 @@
   <script>
   (function () {
     var o = { cache: 'no-store', redirect: 'manual' }, b = window.__boot = {}, ids = null;
-    ['/api/stops', '/api/trips', '/api/lines'].forEach(function (u) { b[u] = fetch(u, o); b[u].catch(function () {}); });
+    ['/api/stops', '/api/trips', '/api/lines', '/api/map-drawing'].forEach(function (u) { b[u] = fetch(u, o); b[u].catch(function () {}); });
     function boards(list) {
       list.slice(0, 2).forEach(function (id) {
         if (typeof id === 'string') { var u = '/api/board?trip=' + encodeURIComponent(id); b[u] = fetch(u, o); b[u].catch(function () {}); }
@@ -141,6 +141,11 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       --map-wash:
         radial-gradient(70% 45% at 70% 20%, rgba(224,38,32,0.07), transparent 75%),
         radial-gradient(75% 45% at 35% 85%, rgba(15,82,186,0.08), transparent 75%);
+      /* A hand-drawn map's landmark: a flat, matte blue lake with green park round it. */
+      --lake-fill: #c9dcf0;
+      --lake-text: #5a7ea3;
+      --park:      #e7f2e5;
+      --park-deep: #dcecd9;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -167,6 +172,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         --shadow:    0 1px 2px rgba(0,0,0,0.3);
         --ring-shade: none;
         --map-wash:  none;
+        --lake-fill: #142235;
+        --lake-text: #4f6984;
+        --park:      transparent;
+        --park-deep: transparent;
       }
     }
 
@@ -493,6 +502,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     #homemap .rstop-glow.dim, #homemap .rstop-lit.dim { visibility: hidden; }
     .rring-shade { fill: var(--ring-shade); pointer-events: none; }
     .rring-shade stop { stop-color: #101828; }
+    .rlake { fill: var(--lake-fill); }
+    .rpark { fill: var(--park); }
+    .rpark.deep { fill: var(--park-deep); }
+    .rlakelbl { fill: var(--lake-text); font-size: 11px; font-weight: 600; font-style: italic; letter-spacing: 0.04em; }
     .rlabel {
       fill: var(--text); font-size: 12px; font-weight: 500;
       paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round;
@@ -1161,6 +1174,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       stops: [],
       trips: [],
       lines: [],        // the lines that serve the trips, each with the stops it calls at in order
+      drawing: null,    // the owner's hand-drawn map (GET /api/map-drawing), or null to draw it from the stops
       trip: null,       // the trip whose board is showing; null on the home screen
       line: null,       // the one line the board is narrowed to, or null for every line
       from: null,       // the one stop the board is narrowed to (a stop tapped on the map), or null
@@ -1377,7 +1391,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // station beside it) are one dot.
     let mapNow = { stations: [], routes: [] };
     const MERGE_M = 400;
+    const baseName = (name) => name.replace(/\s*\([^)]*\)\s*$/, '') || name;
     function buildMap() {
+      if (state.drawing?.stations && state.drawing?.routes) return drawnMap(state.drawing);
       const lat0 = state.stops.length ? state.stops.reduce((s, x) => s + x.lat, 0) / state.stops.length : 0;
       const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
       const metres = (lat, lon) => [lon * kx, -lat * ky];
@@ -1387,7 +1403,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       const stations = [], byCode = new Map();
       for (const s of state.stops) {
         if (!used.has(s.code)) continue;
-        const base = s.name.replace(/\s*\([^)]*\)\s*$/, '') || s.name;
+        const base = baseName(s.name);
         const [x, y] = metres(s.lat, s.lon);
         const near = stations.find((st) => st.base === base && Math.hypot(st.mx - x, st.my - y) < MERGE_M);
         if (near) {
@@ -1437,6 +1453,89 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         routes.push({ line: l.line, mode: l.mode, trip: l.trip, stations: at, head, tail });
       }
       return { stations, routes, byCode };
+    }
+
+    // A hand-drawn map, when the owner stored one (its shape: docs/map-drawing.md). A schematic in its
+    // own design space that drawHomeMap() scales to the screen: each stop placed by hand with its name
+    // on a chosen side, each line as straight stretches and bends with its number at a chosen spot,
+    // lines sharing a road on the very same points so they merge into one, and landmarks such as a lake.
+    // A stop of the same name (a bus stop beside the tram stop) is the same dot.
+    function drawnMap(dr) {
+      const stations = [], byCode = new Map();
+      for (const s of dr.stations) {
+        const st = { code: s.code, codes: [s.code], label: s.label, x: s.x, y: s.y, side: s.side || 'r', on: s.on };
+        stations.push(st);
+        byCode.set(s.code, st);
+      }
+      for (const s of state.stops) {
+        if (byCode.has(s.code)) continue;
+        const st = stations.find((x) => baseName(x.label) === baseName(s.name));
+        if (st) { st.codes.push(s.code); byCode.set(s.code, st); }
+      }
+      const routes = dr.routes.filter((r) => r.pts?.length >= 2).map((r) => ({
+        line: String(r.line), z: r.z || 0, badge: r.badge, pts: r.pts,
+        trip: r.trip || state.lines.find((l) => l.line === String(r.line))?.trip,
+      }));
+      return { stations, routes, byCode, drawing: dr };
+    }
+
+    // Round every corner of a polyline into a curve of about radius r, sampled into points
+    // (each corner cut back by r along both of its legs, joined by a quadratic curve).
+    function roundPath(pts, r) {
+      if (pts.length < 3) return pts;
+      const out = [pts[0]];
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
+        const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(n[0] - c[0], n[1] - c[1]);
+        const k = Math.min(r, l1 / 2, l2 / 2);
+        const a = [c[0] + (p[0] - c[0]) * k / l1, c[1] + (p[1] - c[1]) * k / l1];
+        const b = [c[0] + (n[0] - c[0]) * k / l2, c[1] + (n[1] - c[1]) * k / l2];
+        for (let t = 0; t <= 1.0001; t += 1 / 10) {
+          const u = 1 - t;
+          out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+        }
+      }
+      out.push(pts[pts.length - 1]);
+      return out;
+    }
+
+    // An end that leaves the drawing's frame is carried on far past it, so on any screen size the
+    // line runs into the edge fade instead of stopping in mid-air.
+    function runOff(pts, frame) {
+      const out = pts.slice();
+      const inFrame = ([x, y]) => x >= frame.x0 && x <= frame.x1 && y >= frame.y0 && y <= frame.y1;
+      const reach = (end, prev) => {
+        const dx = end[0] - prev[0], dy = end[1] - prev[1], l = Math.hypot(dx, dy) || 1;
+        return [end[0] + dx / l * 3000, end[1] + dy / l * 3000];
+      };
+      if (!inFrame(pts[0])) out[0] = reach(pts[0], pts[1]);
+      const n = pts.length - 1;
+      if (!inFrame(pts[n])) out[n] = reach(pts[n], pts[n - 1]);
+      return out;
+    }
+
+    // A landmark's outline in screen pixels: drawn at its own proportions (its shape is 100 units
+    // tall), as tall as its box is on this screen, centred in it, and at least wide enough to hold
+    // its name. Never through the map's vertical stretch, which would squash or pull it.
+    function landmarkOnMap(lm, px) {
+      const [l, t] = px([lm.box.x0, lm.box.y0]), [r, b] = px([lm.box.x1, lm.box.y1]);
+      const w = Math.max(...lm.shape.map((p) => p[0]));
+      const ky = (b - t) / 100, kx = Math.min(r - l, Math.max(ky * w, 66)) / w;
+      const cx = (l + r) / 2 - (w * kx) / 2;
+      return lm.shape.map(([x, y]) => [cx + x * kx, t + y * ky]);
+    }
+
+    // A closed, smooth outline through the given points (Catmull-Rom turned into Béziers).
+    function blobPath(pts) {
+      const n = pts.length, P = (i) => pts[(i + n) % n];
+      let d = `M${P(0)[0].toFixed(1)},${P(0)[1].toFixed(1)}`;
+      for (let i = 0; i < n; i++) {
+        const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+        const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+        d += `C${c1.map((v) => v.toFixed(1))} ${c2.map((v) => v.toFixed(1))} ${p2.map((v) => v.toFixed(1))}`;
+      }
+      return d + 'Z';
     }
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1692,11 +1791,33 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       // The stops fill the space inside the fades, with room round them for their names; on a tall
       // screen some height is kept spare under them, where the lines simply run on off screen, so
       // the stops people tap sit within easy reach of the thumb instead of against the bottom edge.
-      const sc = Math.min(1, (W - 60) / 350);
-      const pad = { l: 56, r: 56, t: 40, b: 52 };
-      const lift = H > 560 ? 0.12 * H : 0;
-      const span = [Math.max(0, W - pad.l - pad.r), Math.max(0, H - pad.t - pad.b - lift)];
-      for (const st of stations) st.at = [pad.l + st.u * span[0], pad.t + st.v * span[1]];
+      const dr = map.drawing;
+      let sc, span = [0, 0], px = null, dsc = 1;
+      if (dr) {
+        // A hand-drawn map: one scale both ways, so its 45° bends stay 45°, the frame centred inside the
+        // fades. On a screen taller than the frame, the stretch band grows to fill it (it can also
+        // shrink by up to minPx, to lift the bottom stops off the edge), and `lift` keeps spare height
+        // under it where the lines simply run on, so the stops sit within easy reach of the thumb.
+        const F = dr.frame, S = dr.stretch || { y0: 0, y1: 1, maxPx: 0, minPx: 0 }, LIFT = dr.lift ?? 0.14;
+        const pad = { x: 30, t: 20, b: 34 };
+        const fw = F.x1 - F.x0, fh = F.y1 - F.y0;
+        dsc = Math.min((W - 2 * pad.x) / fw, (H - pad.t - pad.b) / fh, 1.6);
+        const spare = H - pad.t - pad.b - fh * dsc;
+        const lift = spare > 0 ? Math.min(LIFT * H, spare + S.minPx * dsc) : 0;
+        const grow = Math.min(S.maxPx, spare - lift) / dsc;
+        const warp = (y) => y + grow * Math.min(1, Math.max(0, (y - S.y0) / (S.y1 - S.y0)));
+        const ox = (W - fw * dsc) / 2 - F.x0 * dsc;
+        const oy = pad.t + (H - pad.t - pad.b - lift - (fh + grow) * dsc) / 2 - F.y0 * dsc;
+        px = ([x, y]) => [x * dsc + ox, warp(y) * dsc + oy];
+        sc = Math.min(1, dsc);
+        for (const st of stations) st.at = px([st.x, st.y]);
+      } else {
+        sc = Math.min(1, (W - 60) / 350);
+        const pad = { l: 56, r: 56, t: 40, b: 52 };
+        const lift = H > 560 ? 0.12 * H : 0;
+        span = [Math.max(0, W - pad.l - pad.r), Math.max(0, H - pad.t - pad.b - lift)];
+        for (const st of stations) st.at = [pad.l + st.u * span[0], pad.t + st.v * span[1]];
+      }
       const d = (pts) => 'M' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
 
       const el = (tag, attrs, parent) => {
@@ -1706,6 +1827,35 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         return e;
       };
       const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-label': 'Kaart van de lijnen' });
+      for (const lm of dr?.landmarks || []) {
+        if (!lm.shape?.length || !lm.box) continue;
+        // A lake with park round it: two soft bands of green following the shore, wider in some
+        // places than others like a real park.
+        const lake = landmarkOnMap(lm, px), n = lake.length, P = (i) => lake[(i + n) % n];
+        if (lm.park !== false) {
+          let area = 0;
+          for (let i = 0; i < n; i++) area += P(i)[0] * P(i + 1)[1] - P(i + 1)[0] * P(i)[1];
+          const out = Math.sign(area);
+          for (const [k, cls] of [[1, 'rpark'], [0.55, 'rpark deep']]) {
+            const ring = lake.map((p, i) => {
+              const [a, b] = [P(i - 1), P(i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+              const t = (i / n) * 2 * Math.PI, w = k * (17 + 6 * Math.sin(2 * t + 1.2) + 4 * Math.cos(3 * t - 0.4));
+              return [p[0] + out * w * (b[1] - a[1]) / l, p[1] - out * w * (b[0] - a[0]) / l];
+            });
+            el('path', { d: blobPath(ring), class: cls }, svg);
+          }
+        }
+        el('path', { d: blobPath(lake), class: 'rlake' }, svg);
+        if (lm.name) {
+          // The name sits in the wide upper body, centred on the water at that height.
+          const ys = lake.map((p) => p[1]);
+          const ly = Math.min(...ys) * 0.6 + Math.max(...ys) * 0.4;
+          const near = lake.filter((p) => Math.abs(p[1] - ly) < (Math.max(...ys) - Math.min(...ys)) * 0.06).map((p) => p[0]);
+          const lx = (Math.min(...near) + Math.max(...near)) / 2;
+          el('text', { x: lx, y: ly, class: 'rlakelbl', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg)
+            .textContent = lm.name;
+        }
+      }
       const gFlow = el('g', { class: 'rflow' }, svg);
       const gGooFill = el('g', { filter: 'url(#goofill)', class: 'rgoo-layer' }, svg);
       const gStopGlow = el('g', { class: 'rstop-glows' }, svg);
@@ -1752,17 +1902,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         return [p[0] + dx / n * 3000, p[1] + dy / n * 3000];
       };
       const shapes = Object.fromEntries(routes.map((r) => {
+        if (dr) return [r.line, clipToView(roundPath(runOff(r.pts, dr.frame).map(px), (dr.bend ?? 30) * sc), W, H)];
         const pts = r.stations.map((st) => st.at);
         if (r.head) pts.unshift(reach(pts[0], r.head));
         if (r.tail) pts.push(reach(pts[pts.length - 1], r.tail));
         return [r.line, clipToView(pts, W, H)];
       }));
-      // Each line is a whole tube (colour, edge shadows, highlight), drawn in order: trams first,
-      // then the lines with the most stops, so a line that joins another runs underneath it.
-      const order = routes;
-      // The stops' names first, then each line's number where it is clear of them.
-      const sides = labelSides(stations, shapes, W, H, STOP_R * sc);
-      const badges = badgeSpots(routes, shapes, stations, W, H, [...sides.values()].map((s) => s.box));
+      // A drawn stop with `on` sits on that one line rather than in the middle of a bundle.
+      for (const st of stations) if (st.on && shapes[st.on]) st.at = nearestOn(shapes[st.on], st.at);
+      // Each line is a whole tube (colour, edge shadows, highlight), drawn in order (a drawing's `z`):
+      // a line that joins another runs underneath it, so the line it joins stays clean at the merge.
+      const order = dr ? [...routes].sort((a, b) => a.z - b.z) : routes;
+      // The stops' names first, then each line's number where it is clear of them; a drawing says
+      // where each goes.
+      const sides = dr ? new Map(stations.map((st) => [st, { side: st.side }])) : labelSides(stations, shapes, W, H, STOP_R * sc);
+      const badges = dr
+        ? Object.fromEntries(routes.map((r) => [r.line, r.badge ? nearestOn(shapes[r.line], px(r.badge)) : shapes[r.line][shapes[r.line].length >> 1]]))
+        : badgeSpots(routes, shapes, stations, W, H, [...sides.values()].map((s) => s.box));
       for (const r of order) {
         const mode = modeOf(r.line);
         const pts = shapes[r.line];
@@ -3400,7 +3556,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       let kept = null;
       try {
         const ks = snap?.get('stops', CONFIG_KEEP_MS), kt = snap?.get('trips', CONFIG_KEEP_MS), kl = snap?.get('lines', CONFIG_KEEP_MS);
-        if (ks && kt && kl) kept = { ks, kt, kl, stops: JSON.parse(ks), trips: JSON.parse(kt), lines: JSON.parse(kl) };
+        const kd = snap?.get('drawing', CONFIG_KEEP_MS);
+        if (ks && kt && kl && kd) {
+          kept = { ks, kt, kl, kd, stops: JSON.parse(ks), trips: JSON.parse(kt), lines: JSON.parse(kl), drawing: JSON.parse(kd) };
+        }
       } catch (_) { kept = null; }
       function keptBoards() {
         for (const t of nextUpTrips()) {
@@ -3419,11 +3578,12 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         state.lines = lines;
         for (const l of lines) lineModes[l.line] = l.mode;
       }
-      function start(stops, trips, lines, fromKept) {
+      function start(stops, trips, lines, drawing, fromKept) {
         booted = true;
         state.ready = true;
         state.stops = stops;
         state.trips = trips;
+        state.drawing = drawing;
         setLines(lines);
         // No trips yet: no cards under the map, whose place says what to add.
         $('nextup').style.display = trips.length ? '' : 'none';
@@ -3452,18 +3612,18 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         } catch (_) { /* the map keeps what it has */ }
       }
       if (kept) {
-        try { start(kept.stops, kept.trips, kept.lines, true); } catch (_) { booted = false; kept = null; }   // not usable: as before
+        try { start(kept.stops, kept.trips, kept.lines, kept.drawing, true); } catch (_) { booted = false; kept = null; }   // not usable: as before
       }
       async function boot() {
         if (booted && !kept) return;
-        let st, tt, lt, stops, trips, lines;
+        let st, tt, lt, dt, stops, trips, lines, drawing;
         try {
-          [st, tt, lt] = await Promise.all(['/api/stops', '/api/trips', '/api/lines'].map(async (u) => {
+          [st, tt, lt, dt] = await Promise.all(['/api/stops', '/api/trips', '/api/lines', '/api/map-drawing'].map(async (u) => {
             const r = await api(u);
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.text();
           }));
-          [stops, trips, lines] = [JSON.parse(st), JSON.parse(tt), JSON.parse(lt)];
+          [stops, trips, lines, drawing] = [JSON.parse(st), JSON.parse(tt), JSON.parse(lt), JSON.parse(dt)];
         } catch (e) {
           if (booted) return; // drawn from what was kept; the boards say if they can't be refreshed
           $('homesub').textContent = { signedout: 'Afgemeld', server: 'Server geeft geen antwoord — opnieuw proberen…',
@@ -3474,22 +3634,24 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         snap?.keep('stops', st);
         snap?.keep('trips', tt);
         snap?.keep('lines', lt);
+        snap?.keep('drawing', dt);
         linesText = lt;
         if (booted) {
           // Drawn from what was kept: only a real change is drawn, once the opening is over.
-          const same = st === kept.ks && tt === kept.kt && lt === kept.kl;
+          const same = st === kept.ks && tt === kept.kt && lt === kept.kl && dt === kept.kd;
           kept = null;
           if (same) return;
           await window.osmosisStartDone;
           state.stops = stops;
           state.trips = trips;
+          state.drawing = drawing;
           setLines(lines);
           $('nextup').style.display = trips.length ? '' : 'none';
           drawNextUp();
           redrawMap();
           return;
         }
-        start(stops, trips, lines, false);
+        start(stops, trips, lines, drawing, false);
       }
       // Retry startup with capped backoff so a transient blip on the very first /api/stops
       // fetch doesn't leave the app permanently dead — the online/visibilitychange recovery
