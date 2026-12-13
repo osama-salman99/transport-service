@@ -15,10 +15,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** The board, the trips, the settings and the live map are behind the login. */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @AutoConfigureMockMvc
-class LoginWallTest {
+class LoginWallTest extends WithSignInService {
 
     @Autowired
     MockMvc mvc;

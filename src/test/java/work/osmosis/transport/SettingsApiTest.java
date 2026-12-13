@@ -23,11 +23,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * A new install starts with no stops and no trips, and the owner adds them on the settings page.
  * Every test gets a fresh, empty database.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-class SettingsApiTest {
+class SettingsApiTest extends WithSignInService {
 
     @Autowired
     MockMvc mvc;

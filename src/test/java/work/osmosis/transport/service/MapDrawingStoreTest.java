@@ -1,5 +1,7 @@
 package work.osmosis.transport.service;
 
+import work.osmosis.transport.WithSignInService;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -10,10 +12,9 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The owner's hand-drawn map is kept in the database, refused when it isn't one, and can be removed. */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=map-test-signing-key-0123456789", "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @DirtiesContext
-class MapDrawingStoreTest {
+class MapDrawingStoreTest extends WithSignInService {
 
     @Autowired
     MapDrawingStore store;

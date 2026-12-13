@@ -1,5 +1,7 @@
 package work.osmosis.transport.service;
 
+import work.osmosis.transport.WithSignInService;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -17,10 +19,9 @@ import work.osmosis.transport.model.Stop;
  * panel that takes you where the trip goes makes its line one of the trip's lines. Made-up stops on
  * a made-up line; drgl is faked.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=line-test-signing-key-0123456789", "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @DirtiesContext
-class LineServiceTest {
+class LineServiceTest extends WithSignInService {
 
     @MockitoBean
     OvapiService ovapi;

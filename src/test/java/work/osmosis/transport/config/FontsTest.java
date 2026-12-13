@@ -15,15 +15,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import work.osmosis.transport.WithSignInService;
 
 /** The page loads its fonts from here, never from Google, and the font files may be kept for a year. */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=" + FontsTest.KEY, "management.server.port=0"
+        "management.server.port=0"
 })
 @AutoConfigureMockMvc
-class FontsTest {
-
-    static final String KEY = "fonts-test-signing-key-0123456789";
+class FontsTest extends WithSignInService {
 
     private static final Cookie OWNER = new Cookie(SsoCookie.NAME,
             SsoCookie.mint(KEY, "owner", System.currentTimeMillis() / 1000 + 3600));

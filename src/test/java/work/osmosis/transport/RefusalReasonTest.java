@@ -17,9 +17,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * page shows that reason. MockMvc never renders the error answer, so this one runs on a real port.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
-class RefusalReasonTest {
+        "management.server.port=0"})
+class RefusalReasonTest extends WithSignInService {
 
     @LocalServerPort
     int port;

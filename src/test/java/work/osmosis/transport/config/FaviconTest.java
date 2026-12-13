@@ -15,20 +15,21 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import work.osmosis.transport.WithSignInService;
 
 /** The tab icon is asked for at an address that names the release, and that address may be kept for a year. */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=favicon-test-signing-key-0123456789", "management.server.port=0"
+        "management.server.port=0"
 })
 @AutoConfigureMockMvc
-class FaviconTest {
+class FaviconTest extends WithSignInService {
 
     @Autowired
     MockMvc mvc;
 
     @Test
     void thePageAsksForTheIconWithItsRelease() throws Exception {
-        mvc.perform(get("/index.html").cookie(new Cookie(SsoCookie.NAME, SsoCookie.mint("favicon-test-signing-key-0123456789", "owner",
+        mvc.perform(get("/index.html").cookie(new Cookie(SsoCookie.NAME, SsoCookie.mint(KEY, "owner",
                         System.currentTimeMillis() / 1000 + 3600)))
                         .accept(MediaType.TEXT_HTML))
                 .andExpect(status().isOk())

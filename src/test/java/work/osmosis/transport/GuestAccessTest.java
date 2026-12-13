@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * everything but changes nothing; a guest with only another app's privilege gets the "no access"
  * page, never the login.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @AutoConfigureMockMvc
 class GuestAccessTest {
 

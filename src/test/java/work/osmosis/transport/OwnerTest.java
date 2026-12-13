@@ -1,8 +1,7 @@
 package work.osmosis.transport;
 
-import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,24 +12,22 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The owner's cookie (the contract's v1 vector) opens everything with osmosis-auth unreachable: the
- * lookup URL points at a port nothing answers on. A guest, who does need the lookup, then holds nothing.
+ * The owner's cookie (the contract's v1 vector), once osmosis-auth says it is the owner's, opens
+ * everything and holds every privilege. A guest osmosis-auth does not know goes to the login.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + TestCookies.KEY, "management.server.port=0",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"})
+@SpringBootTest(properties = {"management.server.port=0"})
 @AutoConfigureMockMvc
-class OwnerWithoutLookupTest {
+class OwnerTest extends WithSignInService {
 
     @Autowired
     MockMvc mvc;
 
     @ParameterizedTest
     @ValueSource(strings = {"/", "/index.html", "/api/trips", "/api/stops", "/api/recording/stats"})
-    void theOwnerGetsInWithTheLookupDown(String path) throws Exception {
+    void theOwnerGetsIn(String path) throws Exception {
         mvc.perform(get(path).cookie(TestCookies.owner())).andExpect(status().isOk());
     }
 
@@ -43,10 +40,9 @@ class OwnerWithoutLookupTest {
     }
 
     @Test
-    void aGuestHoldsNothingWhileTheLookupIsDown() throws Exception {
-        mvc.perform(get("/api/trips").cookie(TestCookies.guest("viewer-while-down")).accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden())
-                .andExpect(header().doesNotExist("Location"))
-                .andExpect(content().string(containsString("no access")));
+    void aGuestOsmosisAuthDoesNotKnowGoesToTheLogin() throws Exception {
+        mvc.perform(get("/api/trips").cookie(TestCookies.guest("stranger")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", startsWith("https://auth.example.test/")));
     }
 }
