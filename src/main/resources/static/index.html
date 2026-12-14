@@ -20,7 +20,7 @@
       });
     }
     try {
-      if (matchMedia('(min-height: 700px), (min-width: 1120px)').matches) {
+      if (matchMedia('(min-height: 700px), (min-width: 1120px), (orientation: landscape) and (min-width: 720px) and (max-width: 1000px) and (max-height: 480px)').matches) {
         ids = JSON.parse(localStorage.getItem('nextup-trips'));
         if (Array.isArray(ids)) { boards(ids); }
         else {
@@ -1027,6 +1027,44 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       }
       .nx { grid-column: 1 / -1; grid-template-columns: subgrid; }
     }
+
+    /* A phone on its side: the same screens, read on the left and tapped on the right, where the right
+       thumb is. Home: the map on the left, the next departures beside it at the lower right. Board: the
+       live map on the left, the departures on the right with the dock under them. Comes last, so it
+       wins over the wider layouts above. */
+    @media (orientation: landscape) and (min-width: 720px) and (max-width: 1000px) and (max-height: 480px) {
+      .screen-inner {
+        max-width: none; --side-w: min(384px, 52%);
+        padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
+      }
+      .bar { padding: 4px 0; min-height: 52px; }
+      #s-home .screen-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--side-w); column-gap: 12px;
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      #s-home .bar { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 1; pointer-events: none; }
+      #s-home .bar > * { pointer-events: auto; }
+      /* The whole height, behind the title, so the stops' names have room. */
+      #homemap { grid-column: 1; grid-row: 1 / -1; }
+      #nextup {
+        display: grid; grid-column: 2; grid-row: 2; align-content: end;
+        grid-template-columns: minmax(0, 1fr) minmax(max(13.375rem, var(--nx-deps-w, 0px)), auto);
+        padding: 0 0 max(12px, env(safe-area-inset-bottom));
+      }
+      .nx { grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; }
+
+      #board-body { grid-template-columns: minmax(0, 1fr) var(--side-w); column-gap: 12px; }
+      #livemap { grid-column: 1; margin: 0 0 calc(max(12px, env(safe-area-inset-bottom)) + 20px); }
+      #board-scroll { grid-column: 2; padding-left: 0; padding-right: 0; }
+      #ptr, .dockwrap { left: auto; right: 0; width: var(--side-w); }
+      .dock { width: 100%; }
+      /* The line buttons stand over the departures they filter. */
+      .linechips { flex: none; max-width: calc(var(--side-w) - 84px); }
+      #s-board .bar { justify-content: flex-end; }
+      #s-board .bar .clock { margin-left: 0; order: -1; margin-right: auto; }
+    }
+    /* end of a phone on its side */
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -2189,8 +2227,39 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
       box.querySelector('svg')?.remove();
       box.prepend(svg);
+      if (dr && dsc < 0.9) clearNames(svg, shapes, W);
       bakeMelt(svg, gGooFill, gGooEdge, W, H);
       mapDrawn = { W, H, dark: matchMedia('(prefers-color-scheme: dark)').matches };
+    }
+
+    // A drawing made for an upright phone, drawn smaller (a phone on its side): the names keep their size, so
+    // neighbours can run into each other. A name centred on its stop steps aside from the one beside it, and a
+    // line's number slides along its line until it is clear of every name.
+    function clearNames(svg, shapes, W) {
+      const hits = (a, b, gap) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height && b.y < a.y + a.height;
+      const names = [...svg.querySelectorAll('.rlabel')].map((e) => ({ e, box: e.getBBox() }));
+      for (const n of names) {
+        if (n.e.getAttribute('text-anchor') !== 'middle') continue;
+        for (const o of names) {
+          if (o === n || !hits(n.box, o.box, 6)) continue;
+          const left = n.box.x + n.box.width / 2 < o.box.x + o.box.width / 2;
+          const dx = left ? o.box.x - 6 - n.box.width - n.box.x : o.box.x + o.box.width + 6 - n.box.x;
+          if (Math.abs(dx) > 40 || n.box.x + dx < 4 || n.box.x + n.box.width + dx > W - 4) continue;
+          n.e.setAttribute('x', +n.e.getAttribute('x') + dx);
+          n.box = n.e.getBBox();
+        }
+      }
+      for (const g of svg.querySelectorAll('.rbadge')) {
+        const r = g.querySelector('rect').getBBox(), [x0, y0] = g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+        const at = ([x, y]) => ({ x: x + r.x, y: y + r.y, width: r.width, height: r.height });
+        const clear = (q) => !names.some((n) => hits(at(q), n.box, 2));
+        if (clear([x0, y0])) continue;
+        for (let k = 6; k <= 80; k += 4) {
+          const spot = [[-k, 0], [k, 0], [0, -k], [0, k]].map(([dx, dy]) => nearestOn(shapes[g.dataset.line], [x0 + dx, y0 + dy]))
+            .find((q) => q[0] > 36 && q[0] < W - 36 && clear(q));
+          if (spot) { g.setAttribute('transform', `translate(${spot[0].toFixed(1)},${spot[1].toFixed(1)})`); break; }
+        }
+      }
     }
 
     // Building the map again costs a phone a noticeable moment, and start-up alone asked for it
@@ -3434,8 +3503,16 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     // A tablet or computer shows the live map beside the list (the CSS at 720 px and up), so a
     // board opens with it, and a window widened while a board shows opens it then.
+    // A phone turned upright again goes back to the list, unless the map was opened by hand.
+    let wideOpened = false;
     function openWideMap() {
-      if (wide.matches && state.screen === 'board' && !state.mapOpen) $('toggle-map').click();
+      if (!wide.matches) {
+        if (wideOpened && state.mapOpen) $('toggle-map').click();
+        wideOpened = false;
+      } else if (state.screen === 'board' && !state.mapOpen) {
+        wideOpened = true;
+        $('toggle-map').click();
+      }
     }
     wide.addEventListener('change', () => { syncBoardInert(); openWideMap(); });
 
