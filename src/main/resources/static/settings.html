@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Haltes en ritten</title>
-  <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
+  <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#e5e7ea}}</style>
 <!-- The shared scripts come from the site's main domain: this page's address without its first part
      (app.example.org loads them from example.org). The page works without them. -->
 <script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');</script>
-  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#e5e7ea" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,19 +16,25 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/brand.css">
+  <link rel="preload" href="/fonts/inter-v20-latin.woff2" as="font" type="font/woff2" crossorigin>
   <style>@font-face { font-family: 'Inter'; src: url('/fonts/inter-v20-latin.woff2') format('woff2'); font-weight: 400 800; font-display: optional; }</style>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* The same surfaces, corners, type and timings as the main page. */
     :root {
-      --bg: #f3f4f6; --surface: #ffffff; --border: #e4e6eb; --chip: rgba(17, 20, 24, 0.06);
-      --text: #111418; --text-soft: #5c636e; --bad: #c62828; --on: #047857;
-      --shadow: 0 1px 2px rgba(16,24,40,0.04), 0 2px 10px rgba(16,24,40,0.05);
+      --bg: #e5e7ea; --surface: #ffffff; --well: #f1f2f4; --field: #ffffff; --line: #e0e2e7; --edge: #868d98;
+      --chip: rgba(17, 20, 24, 0.07); --text: #111418; --text-soft: #5c636e; --bad: #c62828;
+      --accent: #246ec2; --accent-ink: #1d5ea9;
+      --shadow: 0 0 0 1px rgba(16,24,40,0.06), 0 1px 2px rgba(16,24,40,0.08), 0 4px 12px rgba(16,24,40,0.06);
+      --r-s: 8px; --r-m: 12px; --r-l: 18px;
+      --press: 110ms; --state: 190ms; --panel: 280ms; --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0e1013; --surface: #1a1d22; --border: #2a2e35; --chip: rgba(255, 255, 255, 0.07);
-        --text: #f2f4f7; --text-soft: #a3aab5; --bad: #ff6b60; --on: #10b981;
-        --shadow: 0 1px 2px rgba(0,0,0,0.3);
+        --bg: #0e1013; --surface: #23272e; --well: #1a1d22; --field: #0e1013; --line: #373d46; --edge: #737b88;
+        --chip: rgba(255, 255, 255, 0.08); --text: #f2f4f7; --text-soft: #a3aab5; --bad: #ff6b60;
+        --accent: #2a6fc4; --accent-ink: #8fc0fb;
+        --shadow: 0 0 0 1px #373d46, 0 2px 6px rgba(0,0,0,0.35);
       }
     }
     html { overscroll-behavior: none; }
@@ -42,81 +48,82 @@
     @media (display-mode: standalone) and (orientation: portrait) {
       main { padding-top: calc(env(safe-area-inset-top) + 0.7rem + 1.75rem); }
     }
-    .bar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.2rem; }
-    .bar h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
+    .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .bar h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
     .iconbtn {
       flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
-      border: none; border-radius: 50%; background: var(--chip); color: var(--text);
-      font: inherit; font-size: 1.1rem; font-weight: 600; cursor: pointer; text-decoration: none;
+      border: none; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--text);
+      cursor: pointer; text-decoration: none;
     }
-    .iconbtn:active, .btn:active, .pick:active, .row-main:active { transform: scale(0.97); }
+    .iconbtn, .btn, .pick { transition: transform var(--press) var(--ease), background-color var(--state) var(--ease), border-color var(--state) var(--ease); }
+    .iconbtn:active, .btn:active, .pick:active { transform: scale(0.95); }
     .iconbtn svg { width: 20px; height: 20px; }
-    .iconbtn.small { width: 36px; height: 36px; position: relative; }
-    /* A small button still gets a 44pt touch area. */
-    .iconbtn.small::after { content: ''; position: absolute; inset: -4px; }
-    .iconbtn.small svg { width: 18px; height: 18px; }
+    /* Repeated on every row, so quiet: no fill of its own. */
+    .iconbtn.small { width: 36px; height: 44px; border-radius: var(--r-m); background: none; box-shadow: none; color: var(--text-soft); position: relative; }
+    .iconbtn.small::after { content: ''; position: absolute; inset: 0 -4px; }
+    .iconbtn.small:active { background: var(--chip); }
     .iconbtn:disabled { opacity: 0.3; cursor: default; }
 
-    section { margin-bottom: 2rem; }
-    .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
-    h2 { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-soft); }
-    .list { display: flex; flex-direction: column; gap: 0.5rem; }
-    .row {
-      display: flex; align-items: center; gap: 0.4rem;
-      background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 0.35rem 0.4rem 0.35rem 0.9rem;
-    }
+    section { margin-bottom: 32px; animation: arrive var(--state) var(--ease); }
+    @keyframes arrive { from { opacity: 0; } }
+    .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    /* One card per group, its rows divided by a line. */
+    .list { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow); overflow: hidden; }
+    .list > * + * { border-top: 1px solid var(--line); }
+    .row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; }
     .row-main {
-      flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 0.15rem;
+      flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px;
       background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
-    .row-name { font-weight: 600; font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .row-sub { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; color: var(--text-soft); font-size: 0.8rem; }
-    .tag { background: var(--chip); border-radius: 8px; padding: 0.1rem 0.45rem; white-space: nowrap; }
-    .arrow { opacity: 0.6; }
-    .empty {
-      background: var(--surface); border-radius: 14px; padding: 1.4rem 1rem; text-align: center; color: var(--text-soft);
-    }
+    .row:has(.row-main:active) { background: var(--chip); }
+    .row-name { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-sub { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; color: var(--text-soft); font-size: 14px; font-weight: 500; }
+    .tag { white-space: nowrap; }
+    .arrow { flex: none; margin-right: -4px; }
+    .empty { padding: 28px 16px; text-align: center; color: var(--text-soft); font-size: 16px; font-weight: 500; }
 
-    form.edit {
-      background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 1rem;
-      display: flex; flex-direction: column; gap: 0.9rem;
-    }
-    label.field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--text-soft); }
+    /* The row being changed: a well inside its card. */
+    form.edit { background: var(--well); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-soft); }
     input[type=text] {
-      font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
-      border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.75rem; min-height: 44px; width: 100%;
+      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--field);
+      border: 1px solid var(--edge); border-radius: var(--r-m); padding: 10px 12px; min-height: 44px; width: 100%;
     }
     input[type=text]:focus { outline: 2px solid var(--brand, #4996F5); outline-offset: -1px; }
-    .hint { font-weight: 400; }
-    .picks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    input[readonly] { background: none; border-color: var(--line); color: var(--text-soft); }
+    .hint { font-weight: 500; }
+    .picks { display: flex; flex-wrap: wrap; gap: 8px; }
     .pick {
-      min-height: 36px; display: inline-flex; align-items: center; gap: 0.35rem; position: relative;
-      padding: 0 0.8rem; border-radius: 18px; border: 1px solid var(--border); background: var(--bg);
-      color: var(--text); font: inherit; font-size: 0.88rem; cursor: pointer;
+      min-height: 40px; display: inline-flex; align-items: center; gap: 8px; position: relative;
+      padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--edge); background: var(--field);
+      color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
     }
     .pick::after { content: ''; position: absolute; inset: -4px 0; }
-    .pick.on { background: var(--brand, #4996F5); border-color: transparent; color: #fff; font-weight: 600; }
+    /* Chosen: a tint, a frame in the app's colour and its place in the order. */
+    .pick.on { background: color-mix(in srgb, var(--accent) 16%, var(--field)); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    /* The number's place is always there, an empty ring until the stop is chosen, so choosing one moves nothing. */
     .pick .n {
-      display: none; min-width: 1.2rem; height: 1.2rem; border-radius: 0.6rem; background: rgba(255,255,255,0.25);
-      font-size: 0.72rem; align-items: center; justify-content: center;
+      display: inline-flex; min-width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); color: #fff;
+      font-size: 12px; font-weight: 700; align-items: center; justify-content: center; margin-left: -2px;
     }
-    .pick.on .n { display: inline-flex; }
-    .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: 0.95rem; cursor: pointer; }
-    .check input { width: 22px; height: 22px; accent-color: var(--brand, #4996F5); }
+    .pick.on .n { background: var(--accent); box-shadow: none; }
+    .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; font-weight: 500; cursor: pointer; }
+    .check input { width: 22px; height: 22px; accent-color: var(--accent); }
     select {
-      font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
-      border: 1px solid var(--border); border-radius: 10px; padding: 0 0.75rem; min-height: 44px; width: 100%;
+      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--field);
+      border: 1px solid var(--edge); border-radius: var(--r-m); padding: 0 12px; min-height: 44px; width: 100%;
     }
-    .actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
+    .actions { display: flex; gap: 8px; justify-content: flex-end; }
     .btn {
-      min-height: 44px; padding: 0 1.2rem; border-radius: 22px; border: none; cursor: pointer;
-      font: inherit; font-weight: 600; background: var(--chip); color: var(--text);
+      min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: none; cursor: pointer;
+      font: inherit; font-size: 16px; font-weight: 600; background: var(--chip); color: var(--text);
     }
-    .btn.primary { background: var(--brand, #4996F5); color: #fff; }
-    .btn.danger { color: var(--bad); margin-right: auto; }
-    .error { color: var(--bad); font-size: 0.88rem; font-weight: 600; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.danger { color: var(--bad); background: none; margin-right: auto; padding: 0 8px; margin-left: -8px; }
+    .error { color: var(--bad); font-size: 14px; font-weight: 600; }
     .error:empty { display: none; }
-    .note { text-align: center; color: var(--text-soft); padding: 3rem 1rem; }
+    .note { text-align: center; color: var(--text-soft); font-size: 16px; font-weight: 500; line-height: 1.5; padding: 25vh 16px 0; }
     @media (hover: hover) and (pointer: fine) {
       .iconbtn:hover:not(:disabled), .btn:hover { filter: brightness(1.08); }
       .row-main:hover .row-name { text-decoration: underline; text-underline-offset: 3px; }
@@ -124,7 +131,7 @@
     }
     /* A tablet on its side and a computer: the stops and the trips next to each other. */
     @media (min-width: 1001px) {
-      main { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.5rem; align-items: start; }
+      main { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
       .bar, #note { grid-column: 1 / -1; }
     }
     /* A phone on its side: the full width, so the buttons stand at the right edge. */
@@ -133,32 +140,32 @@
         max-width: none; padding-top: 4px;
         padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
       }
-      .bar { margin-bottom: 0.4rem; }
+      .bar { margin-bottom: 8px; }
     }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
 <main>
   <div class="bar">
-    <a class="iconbtn" href="/" aria-label="Terug naar het bord">←</a>
+    <a class="iconbtn" href="/" aria-label="Terug naar het bord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></a>
     <h1>Haltes en ritten</h1>
   </div>
 
   <p class="note" id="note" hidden></p>
 
   <section id="stops-section" hidden>
-    <div class="head">
+    <div class="head" data-glide="head-stops">
       <h2>Haltes</h2>
-      <button class="iconbtn" id="add-stop" type="button" aria-label="Halte toevoegen">+</button>
+      <button class="iconbtn" id="add-stop" type="button" aria-label="Halte toevoegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <div class="list" id="stops"></div>
   </section>
 
   <section id="trips-section" hidden>
-    <div class="head">
+    <div class="head" data-glide="head-trips">
       <h2>Ritten</h2>
-      <button class="iconbtn" id="add-trip" type="button" aria-label="Rit toevoegen">+</button>
+      <button class="iconbtn" id="add-trip" type="button" aria-label="Rit toevoegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <div class="list" id="trips"></div>
   </section>
@@ -227,9 +234,23 @@
 
   const nameOf = (code) => stops.find((s) => s.code === code)?.name ?? code;
 
+  // Opening, closing or moving a row changes the list in one go; what was already on screen then glides from
+  // where it stood to its new place and what is new fades in, so nothing jumps.
   function draw() {
+    const was = new Map([...document.querySelectorAll('[data-glide]')].map((el) => [el.dataset.glide, el.getBoundingClientRect().top]));
+    fill();
+    if (!was.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const moved = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    for (const el of document.querySelectorAll('[data-glide]')) {
+      const old = was.get(el.dataset.glide), dy = old === undefined ? 0 : old - el.getBoundingClientRect().top;
+      if (old === undefined) el.animate({ opacity: [0, 1] }, moved);
+      else if (Math.abs(dy) > 1) el.animate({ transform: [`translateY(${dy}px)`, 'none'] }, moved);
+    }
+  }
+
+  function fill() {
     $('stops').innerHTML = stops.length ? stops.map((s, i) => open === 's:' + s.code ? stopForm(s) : `
-      <div class="row">
+      <div class="row" data-glide="s:${esc(s.code)}">
         <button class="row-main" type="button" data-open="s:${esc(s.code)}">
           <span class="row-name">${esc(s.name)}</span>
           <span class="row-sub"><span class="tag">${esc(s.code)}</span></span>
@@ -239,11 +260,11 @@
       </div>`).join('') + (open === 's:' ? stopForm(null) : '')
       : (open === 's:' ? stopForm(null) : '<div class="empty">Nog geen haltes</div>');
     $('trips').innerHTML = trips.length ? trips.map((t, i) => open === 't:' + t.id ? tripForm(t) : `
-      <div class="row">
+      <div class="row" data-glide="t:${esc(t.id)}">
         <button class="row-main" type="button" data-open="t:${esc(t.id)}">
           <span class="row-name">${esc(t.name)}</span>
-          <span class="row-sub">${t.from.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}
-            <span class="arrow" aria-label="naar">→</span>${t.to.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}</span>
+          <span class="row-sub">${t.from.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}</span>
+          <span class="row-sub"><span class="arrow" aria-label="naar">→</span>${t.to.map((c) => `<span class="tag">${esc(nameOf(c))}</span>`).join('')}</span>
         </button>
         <button class="iconbtn small" type="button" data-move="trips" data-key="${esc(t.id)}" data-by="-1" aria-label="Hoger" ${i ? '' : 'disabled'}>${ICON.up}</button>
         <button class="iconbtn small" type="button" data-move="trips" data-key="${esc(t.id)}" data-by="1" aria-label="Lager" ${i < trips.length - 1 ? '' : 'disabled'}>${ICON.down}</button>
@@ -259,7 +280,7 @@
   }
 
   function stopForm(s) {
-    return `<form class="edit" data-kind="stop" data-key="${esc(s?.code ?? '')}" novalidate>
+    return `<form class="edit" data-glide="form" data-kind="stop" data-key="${esc(s?.code ?? '')}" novalidate>
       <label class="field">Code <span class="hint">uit het adres van de halte op drgl.nl</span>
         <input type="text" name="code" value="${esc(s?.code ?? '')}" placeholder="NL:S:90001234" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next" ${s ? 'readonly' : ''}></label>
       <label class="field">Naam
@@ -283,11 +304,11 @@
 
   function tripForm(t) {
     const others = trips.filter((o) => o.id !== t?.id);
-    return `<form class="edit" data-kind="trip" data-key="${esc(t?.id ?? '')}" novalidate>
+    return `<form class="edit" data-glide="form" data-kind="trip" data-key="${esc(t?.id ?? '')}" novalidate>
       <label class="field">Naam
         <input type="text" name="name" value="${esc(t?.name ?? '')}" placeholder="Naar het station" autocomplete="off" enterkeyhint="done"></label>
-      <div class="field"><label class="field">Instappen</label>${picks('from', t?.from ?? [])}</div>
-      <div class="field"><label class="field">Uitstappen</label>${picks('to', t?.to ?? [])}</div>
+      <div class="field"><span>Instappen</span>${picks('from', t?.from ?? [])}</div>
+      <div class="field"><span>Uitstappen</span>${picks('to', t?.to ?? [])}</div>
       <label class="field">Terugrit
         <select name="pair"><option value="">Geen</option>${others.map((o) => `<option value="${esc(o.id)}" ${t?.pair === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" name="showAlight" ${t?.showAlight ? 'checked' : ''}> Toon waar je uitstapt</label>
@@ -339,6 +360,7 @@
       if (b.classList.contains('on')) {
         b.classList.remove('on');
         b.setAttribute('aria-pressed', 'false');
+        b.querySelector('.n').textContent = '';
         on.filter((x) => x !== b).forEach((x, i) => { x.querySelector('.n').textContent = i + 1; });
       } else {
         b.classList.add('on');

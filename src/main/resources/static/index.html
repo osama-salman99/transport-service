@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Transport</title>
   <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
-  <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#f3f4f6}}</style>
+  <style>html{background:#0e1013}@media (prefers-color-scheme: light){html{background:#e5e7ea}}</style>
   <!-- The first screen's data is asked for here, before anything else loads: the stops, the trips, the lines and
        the two boards under the map (the ones shown last time, or on a first opening the first trip of each of the
        first two pairs, as the cards show them), at once instead of waiting for the page. The page takes each
@@ -85,7 +85,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 </script>
 
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#e5e7ea" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -118,23 +118,33 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
          be confused with a line's livery. */
       --to:        #047857;
       --to-deep:   #065f46;
-      --away:      #b45309;
-      --away-deep: #92400e;
+      --away:      #9a4a08;
+      --away-deep: #7c3a0c;
       --extra:      #4f46e5;
       --extra-deep: #3730a3;
 
       /* Neutral greys: the line colours are the only colour on the page, so nothing competes
          with them. A tinted (blue-grey) page made everything look washed out. */
-      --bg:        #f3f4f6;
+      /* Three levels, each a visible step (1.25:1) in both themes: the page, a card on it, and what
+         floats over them (the dock, the map's buttons, the sign-in card). */
+      --bg:        #e5e7ea;
       --surface:   #ffffff;
-      --border:    #e4e6eb;
-      /* Buttons are a soft tint of the page rather than white boxes with an outline. */
-      --chip:      rgba(17, 20, 24, 0.06);
+      --raised:    #ffffff;
+      --border:    #d3d6dc;
+      /* A quiet fill inside a card or the dock. */
+      --chip:      rgba(17, 20, 24, 0.07);
       --text:      #111418;
       --text-soft: #5c636e;
-      --text-mute: #646b76;
-      --rail:      #d9dde3;
-      --shadow:    0 1px 2px rgba(16,24,40,0.04), 0 2px 10px rgba(16,24,40,0.05);
+      --text-mute: #5c636e;
+      --shadow:    0 0 0 1px rgba(16,24,40,0.06), 0 1px 2px rgba(16,24,40,0.08), 0 4px 12px rgba(16,24,40,0.06);
+      --map-edge:  #a6abb5;
+      --lift:      0 0 0 1px rgba(16,24,40,0.08), 0 2px 6px rgba(16,24,40,0.12), 0 12px 28px rgba(16,24,40,0.18);
+
+      /* One family of corners, sizes and timings for the whole app. Type: 12 a unit or a small badge,
+         14 the second line, 16 names and controls, 20 the title and clock times, 28 the minutes. */
+      --r-s: 8px; --r-m: 12px; --r-l: 18px;
+      --press: 110ms; --state: 190ms; --panel: 280ms;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
       /* The map on a light page: the lines cast a soft shadow so they lift off it, and a faint wash
          of red where the buses run and blue where the trams do. Dark mode has the glow of the lines instead. */
       --ring-shade: url(#ringshade);
@@ -142,10 +152,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         radial-gradient(70% 45% at 70% 20%, rgba(224,38,32,0.07), transparent 75%),
         radial-gradient(75% 45% at 35% 85%, rgba(15,82,186,0.08), transparent 75%);
       /* A hand-drawn map's landmark: a flat, matte blue lake with green park round it. */
-      --lake-fill: #c9dcf0;
-      --lake-text: #5a7ea3;
-      --park:      #e7f2e5;
-      --park-deep: #dcecd9;
+      --lake-fill: #b9d1ea;
+      --lake-text: #41668c;
+      --park:      #d9e7d6;
+      --park-deep: #cce0c8;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -162,14 +172,16 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         --extra-deep: #4338ca;
 
         --bg:        #0e1013;
-        --surface:   #1a1d22;
-        --border:    #2a2e35;
-        --chip:      rgba(255, 255, 255, 0.07);
+        --surface:   #23272e;
+        --raised:    #2d323a;
+        --border:    #434a55;
+        --chip:      rgba(255, 255, 255, 0.08);
         --text:      #f2f4f7;
         --text-soft: #a3aab5;
-        --text-mute: #8a919c;
-        --rail:      #2c3139;
-        --shadow:    0 1px 2px rgba(0,0,0,0.3);
+        --text-mute: #a3aab5;
+        --shadow:    0 0 0 1px #373d46, 0 2px 6px rgba(0,0,0,0.35);
+        --map-edge:  #434a55;
+        --lift:      0 0 0 1px #434a55, inset 0 1px 0 rgba(255,255,255,0.10), 0 2px 6px rgba(0,0,0,0.4), 0 14px 30px rgba(0,0,0,0.5);
         --ring-shade: none;
         --map-wash:  none;
         --lake-fill: #142235;
@@ -222,7 +234,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       opacity: 0;
       pointer-events: none;
       z-index: 0;
-      transition: opacity 0.3s ease;
+      transition: opacity var(--panel) var(--ease);
     }
     .screen.on {
       opacity: 1;
@@ -239,7 +251,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       will-change: transform;
       -webkit-backface-visibility: hidden;
       backface-visibility: hidden;
-      transition: transform 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+      transition: transform var(--panel) var(--ease);
     }
     .screen.on .screen-inner { transform: translate3d(0, 0, 0); }
     /* The map is drawn for a tall phone screen; in a wide window it got squashed flat and its
@@ -267,7 +279,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     html.ios-app .bar { padding-top: calc(max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 0.7rem + 1.75rem); }
 
     .bar h1 {
-      font-size: 1.05rem;
+      font-size: 20px;
       font-weight: 700;
       letter-spacing: -0.02em;
       flex: 1;
@@ -276,7 +288,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     .bar .sub {
       display: block;
-      font-size: 0.76rem;
+      font-size: 14px;
       font-weight: 500;
       letter-spacing: 0;
       color: var(--text-soft);
@@ -296,12 +308,13 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       border-radius: 50%;
       background: var(--chip);
       color: var(--text);
-      font-size: 1.1rem;
-      font-weight: 600;
       cursor: pointer;
+      transition: transform var(--press) var(--ease);
     }
+    /* On the page itself a round button is a small card; inside the dock it is a quiet fill. */
+    .bar .iconbtn { background: var(--surface); box-shadow: var(--shadow); }
 
-    .iconbtn:active { transform: scale(0.94); }
+    .iconbtn:active { transform: scale(0.95); }
     .iconbtn svg { width: 20px; height: 20px; }
 
     /* The way into the settings, for whoever may change the stops and trips. */
@@ -312,17 +325,17 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       position: absolute; inset: 0;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem;
       padding: 2rem; text-align: center;
-      color: var(--text-soft); font-size: 0.95rem;
+      color: var(--text-soft); font-size: 16px;
     }
     .mapnote a {
       display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.2rem;
-      border-radius: 22px; background: var(--chip); color: var(--text);
+      border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow); color: var(--text);
       font-weight: 600; text-decoration: none;
     }
 
     .clock {
       display: flex; align-items: center; gap: 0.4rem;
-      font-size: 0.95rem; font-weight: 600;
+      font-size: 16px; font-weight: 600;
       font-variant-numeric: tabular-nums;
       flex: none;
     }
@@ -365,7 +378,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
          minutes, 214 px with the card's padding) and only ever widens (drawNextUp keeps its widest), so the
          trip names beside it never jump when the figures change. */
       grid-template-columns: minmax(0, 1fr) minmax(max(13.375rem, var(--nx-deps-w, 0px)), auto);
-      gap: 8px;
+      gap: 10px;
       padding: 4px 16px 48px;
     }
     @media (max-height: 699px) { #nextup { display: none; } }
@@ -379,22 +392,22 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       grid-template-areas: "name deps" "from deps";
       align-items: center;
       column-gap: 12px; row-gap: 2px;
-      min-width: 0; min-height: 60px;
+      min-width: 0; min-height: 64px;
       padding: 9px 14px;
-      border: none; border-radius: 14px;
+      border: none; border-radius: var(--r-l);
       background: var(--surface);
-      box-shadow: 0 1px 3px rgba(16,24,40,0.08);
+      box-shadow: var(--shadow);
       font-family: inherit; color: var(--text); text-align: left;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.12s ease;
+      transition: transform var(--press) var(--ease);
     }
     .nx:active { transform: scale(0.98); }
     .nx:disabled { cursor: default; }
     .nx-name {
       grid-area: name;
       min-width: 0;
-      font-size: 0.95rem; font-weight: 600;
+      font-size: 16px; font-weight: 600; letter-spacing: -0.01em;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     /* Everything in the row sits on one baseline: the badges' numbers, the minutes and their units. */
@@ -402,52 +415,58 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     /* A departure's baseline is its minutes' (the badge just centres beside them), so the minutes of
        both departures and the small unit share one baseline. */
     .nx-dep b { align-self: center; }
-    .nx-dep .nx-when { line-height: 28px; }
+    .nx-dep .nx-when { line-height: 32px; }
     .nx-dep.later .nx-when { line-height: 24px; }
-    .nx-dep { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.9rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .nx-dep { display: inline-flex; align-items: baseline; gap: 6px; font-size: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .nx-dep.later { color: var(--text-soft); font-weight: 500; }
-    .nx-dep.later b { min-width: 24px; height: 24px; border-radius: 7px; font-size: 0.75rem; }
-    .nx-dep.first .nx-when { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.03em; }
-    .nx-dep.first small { margin-left: 2px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0; color: var(--text-soft); }
+    .nx-dep.later b { min-width: 32px; height: 24px; font-size: 12px; }
+    /* Every badge has room for three digits and the first time for two digits and "min", so the second
+       departure starts at the same place on every card, whatever the first one says ("Nu", "9 min"). */
+    .nx-dep.first .nx-when { min-width: 62px; font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+    .nx-dep.first.far .nx-when { font-size: 20px; letter-spacing: -0.02em; }
+    .nx-dep small { margin-left: 3px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-soft); }
     .nx-dep.first.soon .nx-when { color: var(--away); }
     .nx-dep.first.now .nx-when { color: var(--bus-red); }
     /* Where the first one leaves from. */
-    .nx-from { grid-area: from; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.78rem; font-weight: 500; color: var(--text-soft); }
+    .nx-from { grid-area: from; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 500; color: var(--text-soft); }
     .nx-stop { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     /* Only what really changed fades in: a different departure, or a card that went from one state to another.
        The same departure counting down just changes its number. */
-    .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { animation: nxfresh 0.25s ease-out; }
+    .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { animation: nxfresh var(--state) var(--ease); }
     /* Two digits' room, so "9" and "10" take the same width and nothing beside them moves. */
     .nx-n { display: inline-block; min-width: 2ch; text-align: right; }
     @keyframes nxfresh { from { opacity: 0.2; } }
     .nx-dep b {
-      min-width: 28px; height: 28px; padding: 0 6px;
+      min-width: 37px; height: 28px; padding: 0 6px;
       display: inline-flex; align-items: center; justify-content: center;
-      border-radius: 8px;
+      border-radius: var(--r-s);
       background: var(--livery); color: #fff;
-      font-size: 0.82rem; font-weight: 700;
+      font-size: 14px; font-weight: 700;
     }
-    .nx-none { font-size: 0.85rem; color: var(--text-mute); }
+    /* Nothing to show but a word (no departures, no connection): the name and the word on one line. */
+    .nx:has(.nx-deps > .nx-none) .nx-name { grid-area: 1 / 1 / 3 / 2; }
+    .nx:has(.nx-deps > .nx-none) .nx-from { display: none; }
+    .nx-none { font-size: 14px; color: var(--text-mute); }
     .nx-none.bad { color: var(--away); }
-    .nx .nx-deps { transition: opacity 0.25s; }
+    .nx .nx-deps { transition: opacity var(--state) var(--ease); }
     .nx.old .nx-deps { opacity: 0.45; }
     /* On its own layer: painted behind the moving map, it was redrawn every frame (3 ms a frame). */
     #homemap::before { content: ''; position: absolute; inset: 0; background-image: var(--map-wash); will-change: transform; }
     #homemap svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-    .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
+    .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity var(--state) var(--ease); }
     .rline.TRAM { stroke: var(--bus-blue); }
     .rline.BUS  { stroke: var(--bus-red); }
     .rline.rbase { stroke-linecap: butt; pointer-events: none; }
-    .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity 0.15s; }
+    .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity var(--state) var(--ease); }
     /* Shading that makes the twisted stretch look like a round cable. */
-    .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
+    .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity var(--state) var(--ease); }
     .rgoo.TRAM { stroke: var(--bus-blue); }
     .rgoo.BUS  { stroke: var(--bus-red); }
     .rgoo-layer { pointer-events: none; }
     .rbadge.TRAM rect { fill: var(--bus-blue); stroke: var(--bg); }
     .rbadge.BUS rect  { fill: var(--bus-red); stroke: var(--bg); }
-    .rstop-hit { fill: transparent; cursor: pointer; transition: fill 0.15s ease-out; }
+    .rstop-hit { fill: transparent; cursor: pointer; transition: fill var(--state) var(--ease); }
     /* A pressed stop answers the finger at once: a soft disc lights up over it, and its name dims. */
     .rstop-hit:active { fill: color-mix(in srgb, var(--text) 16%, transparent); transition-duration: 0s; }
     .rlabel[data-stop]:active { opacity: 0.55; }
@@ -455,7 +474,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     /* A stop's name opens it like its dot does (the plain .rlabel rule below lets taps through). */
     .rlabel[data-stop] { cursor: pointer; pointer-events: auto; }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
-    .rbadge { cursor: pointer; transition: opacity 0.15s; }
+    .rbadge { cursor: pointer; transition: opacity var(--state) var(--ease); }
     .rbadge rect { stroke: var(--bg); stroke-width: 2.5px; }
     .rbadge text {
       fill: #fff; font-size: 13px; font-weight: 700;
@@ -465,15 +484,15 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .rbadge:focus-visible rect { stroke: var(--text); stroke-width: 2px; }
     /* While a line is pressed the others step back, so you can see which one you hit. */
     #homemap .dim { opacity: 0.18; }
-    #homemap .rbaked { transition: opacity 0.15s; }
+    #homemap .rbaked { transition: opacity var(--state) var(--ease); }
     #homemap .pressing .rbaked { opacity: 0; }
     /* A blurred layer is only shown as its picture: live, the blur is redone every frame. */
     #homemap svg > g[filter]:not(.rlive) { display: none; }
-    #homemap .rfadein image { animation: rfadein 0.3s ease-out; }
+    #homemap .rfadein image { animation: rfadein var(--panel) var(--ease); }
     @keyframes rfadein { from { opacity: 0; } }
 
     /* The glow flowing along each line toward where a tap would take you. */
-    .rpulses { pointer-events: none; transition: opacity 0.15s; }
+    .rpulses { pointer-events: none; transition: opacity var(--state) var(--ease); }
     .pulse-TRAM stop { stop-color: var(--bus-blue); }
     .pulse-BUS stop  { stop-color: var(--bus-red); }
     .pulse-glint stop { stop-color: #fff; }
@@ -522,10 +541,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
-      padding: 0 1rem calc(var(--dock-low) + 92px);
+      padding: 4px 16px calc(var(--dock-low) + 92px);
       opacity: 1;
       transform: none;
-      transition: opacity 0.28s ease, transform 0.28s ease;
+      transition: opacity var(--panel) var(--ease), transform var(--panel) var(--ease);
     }
     #board-scroll::-webkit-scrollbar { display: none; }
 
@@ -539,7 +558,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       margin-bottom: 0.75rem;
       padding: 3px;
       border: none;
-      border-radius: 12px;
+      border-radius: var(--r-m);
       background: var(--chip);
       font-family: inherit;
       cursor: pointer;
@@ -548,31 +567,33 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .dirpill .seg {
       position: relative;
       z-index: 1;
-      padding: 0.7rem 0.5rem;
-      font-size: 0.88rem;
+      padding: 11px 8px;
+      font-size: 14px;
+      line-height: 17px;
       font-weight: 600;
       color: var(--text-soft);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: color 0.25s ease;
+      transition: color var(--panel) var(--ease);
     }
     .dirpill .seg.on { color: var(--text); }
     /* Pressed look the moment a finger lands: the side you'd switch to lights up. */
-    .dirpill:active .seg:not(.on) { color: var(--text); transition-duration: 60ms; }
-    .dirpill:active { background: color-mix(in srgb, var(--text) 8%, var(--chip)); }
+    .dirpill:active .seg:not(.on) { color: var(--text); transition-duration: 0s; }
+    .dock .dirpill:active { background: color-mix(in srgb, var(--text) 8%, var(--chip)); }
     .dirpill .thumb {
       position: absolute;
       top: 3px; bottom: 3px; left: 3px;
       width: calc(50% - 3px);
       border-radius: 9px;
       background: var(--surface);
-      box-shadow: 0 1px 3px rgba(16,24,40,0.12), 0 1px 1px rgba(16,24,40,0.04);
-      transition: transform 0.32s cubic-bezier(0.3, 1.2, 0.5, 1);
+      box-shadow: 0 0 0 1px rgba(16,24,40,0.05), 0 1px 3px rgba(16,24,40,0.18);
+      transition: transform var(--panel) var(--ease);
     }
     .dirpill.right .thumb { transform: translateX(100%); }
     @media (prefers-color-scheme: dark) {
-      .dirpill .thumb { background: #3a3f47; box-shadow: none; }
+      .dock .dirpill { background: rgba(0, 0, 0, 0.28); }
+      .dirpill .thumb { background: #555c68; box-shadow: none; }
     }
 
     /* Static caption shown instead of the toggle pill for a trip with no return trip to flip
@@ -586,10 +607,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       margin-bottom: 0.75rem;
       padding: 0.6rem 0.85rem;
       border: none;
-      border-radius: 12px;
+      border-radius: var(--r-m);
       background: var(--chip);
       color: var(--text-soft);
-      font-size: 0.88rem;
+      font-size: 14px;
       font-weight: 600;
     }
     .dirnote[hidden] { display: none; }
@@ -608,7 +629,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .dockwrap::before {
       content: ''; position: absolute; inset: 0; z-index: -1;
       background: linear-gradient(to bottom, transparent, var(--bg) 24px);
-      transition: opacity 0.28s ease;
+      transition: opacity var(--panel) var(--ease);
     }
     #board-body.show-map .dockwrap::before { opacity: 0; }
     /* Taps reach the dock only while the board shows (a hidden screen is see-through, not gone). */
@@ -618,24 +639,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       width: min(310px, 100% - 104px);
       padding: 4px;
       border-radius: 999px;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--surface) 90%, transparent);
-      box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+      background: color-mix(in srgb, var(--raised) 94%, transparent);
+      box-shadow: var(--lift);
       -webkit-backdrop-filter: blur(22px) saturate(170%);
       backdrop-filter: blur(22px) saturate(170%);
     }
     .dock .dirpill, .dock .dirnote { flex: 1; min-width: 0; width: auto; margin: 0; border-radius: 999px; }
     .dock .dirpill .thumb { border-radius: 999px; }
-    .dock .dirpill .seg { padding: 0.7rem 0.4rem; }
-    .dock .dirnote { padding: 0.7rem 0.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: center; }
+    .dock .dirpill .seg { padding: 11px 6px; }
+    .dock .dirnote { padding: 11px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: center; }
     .dock .dirnote[hidden] { display: none; }
     /* Which lines the board shows. Opening a line from the map shows just that line; "Alle"
        widens it back to every line on the trip, so you can take whichever leaves first. */
     /* They sit in the top bar, where the title was, and scroll sideways when there are many. The
        4px above and below keep each chip's 44pt tap area inside the scrolling strip. */
     .linechips {
-      display: flex; gap: 0.4rem; flex: 1; min-width: 0;
-      overflow-x: auto; scrollbar-width: none; padding: 4px 0; margin: -4px 0;
+      display: flex; gap: 8px; flex: 1; min-width: 0;
+      overflow-x: auto; scrollbar-width: none; padding: 4px 1px 8px; margin: -4px -1px -8px;
     }
     .linechips::-webkit-scrollbar { display: none; }
     .linechips[hidden] { display: none; }
@@ -645,24 +665,26 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       position: relative;
       min-width: 46px;
       height: 36px;
-      padding: 0 0.85rem;
+      padding: 0 13px;
       border: none;
-      border-radius: 999px;
-      background: var(--chip);
+      border-radius: var(--r-m);
+      background: var(--surface);
+      box-shadow: var(--shadow);
       color: var(--text-soft);
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 16px;
       font-weight: 600;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      font-variant-numeric: tabular-nums;
+      transition: background-color var(--state) var(--ease), color var(--state) var(--ease);
       cursor: pointer;
     }
     /* A finger-sized (44pt) tap area round each chip, without making the chips look bigger. */
     .linechip::after { content: ''; position: absolute; inset: -4px 0; }
-    .linechip.on { color: #fff; background: var(--livery, var(--text)); }
+    .linechip.on { color: #fff; background: var(--livery, var(--text)); box-shadow: none; }
     .linechip.all.on { color: var(--bg); }
-    .linechip:active:not(.on) { color: var(--text); background: color-mix(in srgb, var(--text) 14%, var(--chip)); transition-duration: 60ms; }
+    .linechip:active:not(.on) { color: var(--text); background: color-mix(in srgb, var(--text) 12%, var(--surface)); transition-duration: 0s; }
 
-    .list { display: flex; flex-direction: column; gap: 0.5rem; transition: opacity 0.22s ease, transform 0.22s ease; }
+    .list { display: flex; flex-direction: column; gap: 10px; transition: opacity var(--state) var(--ease); }
     /* A direction flip whose board isn't here yet: the old one stays, dimmed, until the new one
        slides in over it (the view transition in the script). */
     .list.reloading { opacity: 0.45; }
@@ -671,25 +693,26 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       display: grid;
       grid-template-columns: auto 1fr auto;
       align-items: center;
-      gap: 0.75rem;
+      gap: 12px;
       width: 100%;
       min-height: 72px;
-      padding: 0.8rem 1rem 0.8rem 0.85rem;
+      padding: 12px 16px 12px 14px;
       border: none;
-      border-radius: 18px;
+      border-radius: var(--r-l);
       background: var(--surface);
       box-shadow: var(--shadow);
       font-family: inherit;
       text-align: left;
       color: inherit;
       cursor: default;
-      transition: transform 0.12s ease;
+      transition: transform var(--press) var(--ease);
     }
 
     .dep.tappable { cursor: pointer; }
-    .dep.tappable:active { transform: scale(0.99); }
+    .dep.tappable:active { transform: scale(0.98); }
 
     .badge {
+      position: relative;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -697,10 +720,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       min-width: 46px;
       height: 46px;
       padding: 0 0.4rem;
-      border-radius: 14px;
+      border-radius: var(--r-m);
       background: var(--livery, var(--bus-blue));
       color: #fff;
-      font-size: 1.05rem;
+      font-size: 16px;
       font-weight: 700;
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
@@ -711,8 +734,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .dep-stop {
       display: flex;
       align-items: center;
-      gap: 0.35rem;
-      font-size: 1rem;
+      gap: 8px;
+      font-size: 16px;
       font-weight: 600;
       letter-spacing: -0.01em;
       line-height: 1.25;
@@ -726,26 +749,22 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     }
 
 
-    /* Which platform to stand on. Only bus and railway stations report one, so this chip
+    /* Which platform to stand on. Only bus and railway stations report one, so it
        only shows up on vehicles leaving from there. */
     .perron {
       flex: none;
-      margin-left: auto; /* park the chips in a tidy right-hand column */
-      font-size: 0.72rem;
+      margin-left: auto; /* a tidy right-hand column */
+      font-size: 14px;
       font-weight: 600;
-      line-height: 1;
-      letter-spacing: 0.01em;
-      padding: 0.22rem 0.45rem;
-      border-radius: 6px;
+      letter-spacing: 0;
       color: var(--text-soft);
-      background: var(--chip);
       white-space: nowrap;
     }
 
     .dep-sub {
       display: block;
-      margin-top: 0.2rem;
-      font-size: 0.8rem;
+      margin-top: 2px;
+      font-size: 14px;
       font-weight: 500;
       color: var(--text-soft);
       font-variant-numeric: tabular-nums;
@@ -757,8 +776,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     /* The vehicle's own destination sign, so you can spot it at the stop. */
     .dep-dest {
       display: block;
-      margin-top: 0.1rem;
-      font-size: 0.85rem;
+      margin-top: 2px;
+      font-size: 14px;
       font-weight: 500;
       color: var(--text-soft);
       white-space: nowrap;
@@ -771,8 +790,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .dep-sub.alight { color: var(--text); font-weight: 600; }
 
     .dep-sub .late { color: var(--bus-red); font-weight: 600; }
-    .dep-sub .ride { margin-left: 0.6em; color: var(--text); font-weight: 600; }
-    .dep-sub .strike { text-decoration: line-through; opacity: 0.6; }
+    .dep-sub .ride { margin-left: 8px; color: var(--text); font-weight: 600; }
+    .dep-sub .strike { text-decoration: line-through; }
 
     /* Live-location ETA: its own labelled line under the schedule, so it reads as a distinct,
        model-provided estimate and never crowds the countdown on the right. */
@@ -783,20 +802,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       margin-top: 0.3rem;
       font-variant-numeric: tabular-nums;
     }
-    .eta-label {
-      flex: none;
-      font-size: 0.6875rem;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: #fff;
-      background: var(--livery, var(--bus-blue));
-      padding: 0.12rem 0.4rem;
-      border-radius: 5px;
-      opacity: 0.92;
-    }
-    .eta-val { font-size: 0.9rem; font-weight: 800; color: var(--text); }
-    .eta-val.na { color: var(--text-mute); font-weight: 700; letter-spacing: 0.02em; }
+    .eta-label { flex: none; font-size: 12px; font-weight: 600; color: var(--text-soft); }
+    .eta-val { font-size: 14px; font-weight: 700; color: var(--text); }
+    .eta-val.na { color: var(--text-mute); }
 
     .live {
       width: 7px; height: 7px; border-radius: 50%;
@@ -804,20 +812,28 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       flex: none;
       animation: breathe 2.2s ease-in-out infinite;
     }
+    /* A departure whose vehicle is on the map now: a lit dot on the corner of its line badge, so the
+       stop's name beside it stays in its column and doesn't move when the vehicle appears. */
+    .badge .live {
+      position: absolute; top: -4px; right: -4px;
+      width: 14px; height: 14px;
+      border: 3px solid var(--surface);
+      animation: none;
+    }
 
     .cnt {
       text-align: right;
       line-height: 1;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      min-width: 58px;
+      min-width: 48px;
     }
 
-    .cnt .n { display: block; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.04em; }
+    .cnt .n { display: block; font-size: 28px; font-weight: 700; letter-spacing: -0.04em; }
     .cnt .u {
       display: block;
-      margin-top: 0.2rem;
-      font-size: 0.7rem;
+      margin-top: 3px;
+      font-size: 12px;
       font-weight: 500;
       color: var(--text-soft);
     }
@@ -826,19 +842,21 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     /* Solid, never pulsing: a number that fades to 40% is unreadable half the time, just when it matters. */
     .cnt.now  { color: var(--bus-red); }
     .cnt.gone { color: var(--text-mute); }
-    .cnt.gone .n { font-size: 1.15rem; }
+    .cnt.gone .n { font-size: 20px; }
     /* Far-out departures show a clock time (HH:MM), rendered smaller than the big
        minute count so it reads as a time, not a giant number. */
-    .cnt .n.clock { font-size: 1.15rem; font-weight: 600; }
+    .cnt .n.clock { font-size: 20px; letter-spacing: -0.02em; font-weight: 600; }
 
     .empty {
       padding: 2.5rem 1rem;
       text-align: center;
       color: var(--text-mute);
-      font-size: 0.9rem;
-      font-weight: 600;
-      line-height: 1.6;
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.5;
     }
+    /* A lone message stands in the middle of the room it has, not at the top. */
+    .list:has(> .empty) { min-height: 80%; justify-content: center; }
     /* A drgl outage is not the same as a quiet evening — warn colour, not muted grey. */
     .empty.outage { color: var(--away); }
     .warn-ico { display: block; width: 28px; height: 28px; margin: 0 auto 0.5rem; }
@@ -850,28 +868,28 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       max-width: 480px; margin: 0 auto;
       display: flex; align-items: center; gap: 10px;
       padding: 8px 8px 8px 14px;
-      border-radius: 14px;
-      background: var(--surface);
-      box-shadow: 0 4px 24px rgba(16,24,40,0.18);
-      color: var(--text); font-size: 0.92rem; font-weight: 600;
+      border-radius: var(--r-l);
+      background: var(--raised);
+      box-shadow: var(--lift);
+      color: var(--text); font-size: 16px; font-weight: 600;
     }
     .signedout[hidden] { display: none; }
     .signedout svg { flex: none; width: 20px; height: 20px; color: var(--away); }
     .signedout span { flex: 1; min-width: 0; }
     .signedout button {
       flex: none; min-height: 44px; padding: 0 16px;
-      border: none; border-radius: 10px;
+      border: none; border-radius: var(--r-m);
       background: var(--text); color: var(--bg);
       font: inherit; font-weight: 600; cursor: pointer;
       -webkit-tap-highlight-color: transparent;
-      transition: opacity 0.12s ease;
+      transition: opacity var(--press) var(--ease);
     }
     .signedout button:active { opacity: 0.75; }
 
     .status {
       margin-top: 0.8rem;
       text-align: center;
-      font-size: 0.74rem;
+      font-size: 14px;
       font-weight: 500;
       color: var(--text-mute);
       min-height: 1rem;
@@ -879,7 +897,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     .status.warn { color: var(--away); }
     .status .live-n { display: inline-flex; align-items: center; gap: 0.35em; margin-left: 0.9em; }
-    .list.stale { opacity: 0.45; transition: opacity 0.25s; }
+    .list.stale { opacity: 0.45; }
 
     .spinner {
       display: inline-block;
@@ -919,7 +937,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       opacity: 0;
       pointer-events: none;
       transform: translateY(8px);
-      transition: opacity 0.28s ease, transform 0.28s ease;
+      transition: opacity var(--panel) var(--ease), transform var(--panel) var(--ease);
     }
     /* .show-map flips which view is live. The hidden view sits 8px lower, so the incoming
        one slides up as it fades in — every toggle, both ways. Opacity crossfade on absolute
@@ -932,46 +950,48 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .maploading {
       display: flex; align-items: center; justify-content: center;
       height: 100%;
-      color: var(--text-mute); font-size: 0.9rem; font-weight: 700;
+      color: var(--text-mute); font-size: 16px; font-weight: 500;
     }
 
     @media (prefers-color-scheme: dark) {
       .leaflet-tile-pane {
         filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.75);
       }
-      .leaflet-container { background: #0e1626; }
+      .leaflet-container { background: #171a1f; }
       .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-        background: var(--surface); color: var(--text);
+        background: var(--raised); color: var(--text);
       }
       .leaflet-control-zoom a {
-        background: var(--surface) !important;
+        background: var(--raised) !important;
         color: var(--text) !important;
         border-color: var(--border) !important;
       }
       .leaflet-control-attribution {
-        background: rgba(11,18,32,0.75) !important;
+        background: rgba(14,16,19,0.8) !important;
         color: var(--text-mute) !important;
       }
     }
 
     /* Leaflet's zoom buttons are 30px: finger-sized here (by id, as its stylesheet loads after this one). */
-    #map-el .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+    #map-el .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 20px; }
+    #map-el .leaflet-bar { border: none; border-radius: var(--r-m); overflow: hidden; box-shadow: var(--lift); }
+    #map-el .leaflet-popup-content-wrapper { border-radius: var(--r-m); }
 
     .leaflet-popup-content {
       font-family: 'Inter', sans-serif;
-      font-size: 0.85rem;
+      font-size: 14px;
       text-align: center;
       margin: 0.7rem 0.9rem;
     }
 
     .stoplbl {
       background: var(--surface) !important;
-      border: 1.5px solid var(--text-soft) !important;
-      border-radius: 6px !important;
+      border: 1px solid var(--text-soft) !important;
+      border-radius: var(--r-s) !important;
       color: var(--text) !important;
       font-family: 'Inter', sans-serif !important;
-      font-size: 11px !important;
-      font-weight: 700 !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
       padding: 2px 6px !important;
       white-space: nowrap !important;
     }
@@ -998,7 +1018,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       #livemap {
         position: relative; inset: auto; grid-column: 2; grid-row: 1;
         margin: 0 16px calc(env(safe-area-inset-bottom) + 16px) 0;
-        border-radius: 18px; overflow: hidden;
+        border-radius: var(--r-l); overflow: hidden; box-shadow: 0 0 0 1px var(--map-edge);
         transform: none;
       }
       #board-body.show-map #board-scroll { opacity: 1; pointer-events: auto; transform: none; }
@@ -1038,6 +1058,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
       }
       .bar { padding: 4px 0; min-height: 52px; }
+      /* Beside the map's top stop, whose name stands next to it. */
+      .bar h1 { font-size: 16px; }
       #s-home .screen-inner {
         display: grid;
         grid-template-columns: minmax(0, 1fr) var(--side-w); column-gap: 12px;
@@ -1145,7 +1167,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     <!-- The board's controls, at the foot of the screen within reach of the thumb. -->
     <div class="dockwrap">
       <nav class="dock" aria-label="Bord">
-        <button class="iconbtn" id="back-dir" aria-label="Terug">←</button>
+        <button class="iconbtn" id="back-dir" aria-label="Terug"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
         <button class="dirpill" id="dirpill" aria-label="Andere richting">
           <span class="thumb"></span><span class="seg" id="seg-a"></span><span class="seg" id="seg-b"></span>
         </button>
@@ -1299,7 +1321,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     // ── Switching what shows ──
     // The apps' shared switch: hold the old picture until the new one is ready, then the
-    // old slides 24px away and fades out (170 ms) while the new slides in 24px from its own side
+    // old slides 24px away and fades out (180 ms) while the new slides in 24px from its own side
     // (280 ms). Only the transition's pictures move; the live page never does. `parts` are the
     // [element, name] pairs that slide; the rest of the page changes in place. With `ready`, the
     // old picture is held (the new one hidden) until it returns true, 700 ms at most.
@@ -1316,7 +1338,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       txParts = parts;
       const dx = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : dir * 24;
       const slide = () => parts.map(([, n]) =>
-        `::view-transition-old(${n}) { --dx:${-dx}px; animation: tx-out 170ms cubic-bezier(.4,0,1,1) both; }
+        `::view-transition-old(${n}) { --dx:${-dx}px; animation: tx-out 180ms cubic-bezier(.4,0,1,1) both; }
          ::view-transition-new(${n}) { --dx:${dx}px; animation: tx-in 280ms cubic-bezier(.2,.8,.2,1) both; }`).join('\n');
       txRules.textContent = ready ? parts.map(([, n]) =>
         `::view-transition-old(${n}) { animation: tx-hold 900ms both; }
@@ -2671,8 +2693,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
           deps = next.map((d, i) => {
             const m = minsLeft(d);
             const when = m <= 0 ? 'Nu' : m >= CLOCK_ABOVE_MIN ? esc(d.expectedTime)
-              : i ? `<span class="nx-n">${m}</span> min` : `<span class="nx-n">${m}</span><small>min</small>`;
-            return { key: `${d.journeyId}|${d.lineNumber}`, cls: `nx-dep${i ? ' later' : ` first ${urgency(m)}`}`,
+              : `<span class="nx-n">${m}</span><small>min</small>`;
+            return { key: `${d.journeyId}|${d.lineNumber}`, cls: `nx-dep${i ? ' later' : ` first ${urgency(m)}${m >= CLOCK_ABOVE_MIN ? ' far' : ''}`}`,
               livery: liveryFill(d.mode), line: esc(d.lineNumber), when };
           });
           if (!deps.length) none = '<span class="nx-none">Geen vertrek</span>';
@@ -3036,10 +3058,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       return `
         <${tag} ${typeAttr} class="dep ${live ? 'tappable' : ''}" data-trip="${esc(d.journeyId)}"
                 style="--livery:${colour}">
-          <span class="badge">${esc(d.lineNumber)}</span>
+          <span class="badge">${esc(d.lineNumber)}${live ? '<i class="live"></i>' : ''}</span>
           <span class="dep-mid">
             <span class="dep-stop">
-              ${live ? '<i class="live"></i>' : ''}<span>${esc(d.stopName)}</span>
+              <span>${esc(d.stopName)}</span>
               ${d.platform ? `<span class="perron">${esc(d.platform)}</span>` : ''}
             </span>
             <span class="dep-dest">${esc(d.destination)}</span>
@@ -3323,8 +3345,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
               border-left:5px solid transparent;border-right:5px solid transparent;
               border-bottom:8px solid ${colour};opacity:${brg != null ? 1 : 0}"></div>
             <div style="width:${size}px;height:${size}px;border-radius:50%;background:${colour};color:#fff;
-              display:flex;align-items:center;justify-content:center;font-weight:800;
-              font-size:${dim ? 11 : 13}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
+              display:flex;align-items:center;justify-content:center;font-weight:700;
+              font-size:${dim ? 12 : 14}px;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);
               font-family:'Inter',sans-serif">
               <span style="display:inline-block;transform:rotate(${-rot}deg)">${esc(line)}</span>
             </div>
@@ -3606,7 +3628,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         if (!pulling) return;
         pulling = false;
         const fire = pullAmount() >= THRESH;
-        sc.style.transition = 'transform 0.25s ease';
+        sc.style.transition = 'transform var(--panel) var(--ease)';
         if (fire) {
           busy = true;
           sc.style.transform = 'translateY(44px)';
@@ -3616,7 +3638,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         }
         sc.style.transform = '';
         ind.style.opacity = 0;
-        setTimeout(() => { sc.style.transition = ''; }, 260);
+        setTimeout(() => { sc.style.transition = ''; }, 300);
       };
       sc.addEventListener('touchend', settle);
       sc.addEventListener('touchcancel', settle);
