@@ -22,19 +22,19 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     /* The same surfaces, corners, type and timings as the main page. */
     :root {
-      --bg: #e5e7ea; --surface: #ffffff; --well: #f1f2f4; --field: #ffffff; --line: #e0e2e7; --edge: #868d98;
+      --bg: #e5e7ea; --surface: #ffffff; --well: #e8eaed; --line: #e3e5e9; --edge: #868d98;
       --chip: rgba(17, 20, 24, 0.07); --text: #111418; --text-soft: #5c636e; --bad: #c62828;
-      --accent: #246ec2; --accent-ink: #1d5ea9;
-      --shadow: 0 0 0 1px rgba(16,24,40,0.06), 0 1px 2px rgba(16,24,40,0.08), 0 4px 12px rgba(16,24,40,0.06);
-      --r-s: 8px; --r-m: 12px; --r-l: 18px;
+      --tint: 18%; --accent: #246ec2; --accent-ink: #1d5ea9;
+      --shadow: 0 1px 2px rgba(16,24,40,0.05), 0 8px 24px rgba(16,24,40,0.07);
+      --r-field: 14px; --r-l: 24px;
       --press: 110ms; --state: 190ms; --panel: 280ms; --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0e1013; --surface: #23272e; --well: #1a1d22; --field: #0e1013; --line: #373d46; --edge: #737b88;
+        --bg: #0e1013; --surface: #23272e; --well: #353b45; --line: #343a43; --edge: #868e9a;
         --chip: rgba(255, 255, 255, 0.08); --text: #f2f4f7; --text-soft: #a3aab5; --bad: #ff6b60;
-        --accent: #2a6fc4; --accent-ink: #8fc0fb;
-        --shadow: 0 0 0 1px #373d46, 0 2px 6px rgba(0,0,0,0.35);
+        --tint: 42%; --accent: #2a6fc4; --accent-ink: #8fc0fb;
+        --shadow: none;
       }
     }
     html { overscroll-behavior: none; }
@@ -52,14 +52,14 @@
     .bar h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
     .iconbtn {
       flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
-      border: none; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--text);
+      border: none; border-radius: 50%; background: var(--surface); color: var(--text);
       cursor: pointer; text-decoration: none;
     }
-    .iconbtn, .btn, .pick { transition: transform var(--press) var(--ease), background-color var(--state) var(--ease), border-color var(--state) var(--ease); }
+    .iconbtn, .btn, .pick { transition: transform var(--press) var(--ease), background-color var(--state) var(--ease); }
     .iconbtn:active, .btn:active, .pick:active { transform: scale(0.95); }
     .iconbtn svg { width: 20px; height: 20px; }
     /* Repeated on every row, so quiet: no fill of its own. */
-    .iconbtn.small { width: 36px; height: 44px; border-radius: var(--r-m); background: none; box-shadow: none; color: var(--text-soft); position: relative; }
+    .iconbtn.small { width: 36px; height: 44px; border-radius: 999px; background: none; color: var(--text-soft); position: relative; }
     .iconbtn.small::after { content: ''; position: absolute; inset: 0 -4px; }
     .iconbtn.small:active { background: var(--chip); }
     .iconbtn:disabled { opacity: 0.3; cursor: default; }
@@ -68,9 +68,12 @@
     @keyframes arrive { from { opacity: 0; } }
     .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-    /* One card per group, its rows divided by a line. */
+    /* One card per group, a hairline between its rows from where the text starts to 16 short of the edge. */
     .list { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow); overflow: hidden; }
-    .list > * + * { border-top: 1px solid var(--line); }
+    .list > * { position: relative; }
+    .list > * + *::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--line); }
+    /* Nothing in it yet: the words stand on the page, not in an empty card. */
+    .list:has(> .empty) { background: none; box-shadow: none; }
     .row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; }
     .row-main {
       flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px;
@@ -83,25 +86,27 @@
     .arrow { flex: none; margin-right: -4px; }
     .empty { padding: 28px 16px; text-align: center; color: var(--text-soft); font-size: 16px; font-weight: 500; }
 
-    /* The row being changed: a well inside its card. */
-    form.edit { background: var(--well); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    /* The row being changed unfolds in its place in the card. */
+    form.edit { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
     .field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-soft); }
     input[type=text] {
-      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--field);
-      border: 1px solid var(--edge); border-radius: var(--r-m); padding: 10px 12px; min-height: 44px; width: 100%;
+      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--well);
+      border: none; border-radius: var(--r-field); padding: 10px 14px; min-height: 44px; width: 100%;
     }
+    input::placeholder { color: var(--text-soft); opacity: 1; }
     input[type=text]:focus { outline: 2px solid var(--brand, #4996F5); outline-offset: -1px; }
-    input[readonly] { background: none; border-color: var(--line); color: var(--text-soft); }
+    /* Can't be changed, so it has no field round it. */
+    input[readonly] { background: none; padding: 0; min-height: 24px; border-radius: 0; color: var(--text-soft); }
     .hint { font-weight: 500; }
     .picks { display: flex; flex-wrap: wrap; gap: 8px; }
     .pick {
       min-height: 40px; display: inline-flex; align-items: center; gap: 8px; position: relative;
-      padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--edge); background: var(--field);
+      padding: 0 14px 0 12px; border-radius: 999px; border: none; background: var(--well);
       color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
     }
     .pick::after { content: ''; position: absolute; inset: -4px 0; }
-    /* Chosen: a tint, a frame in the app's colour and its place in the order. */
-    .pick.on { background: color-mix(in srgb, var(--accent) 16%, var(--field)); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    /* Chosen: a tint of the app's colour and its place in the order. */
+    .pick.on { background: color-mix(in srgb, var(--accent) var(--tint), var(--surface)); }
     /* The number's place is always there, an empty ring until the stop is chosen, so choosing one moves nothing. */
     .pick .n {
       display: inline-flex; min-width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); color: #fff;
@@ -111,23 +116,32 @@
     .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; font-weight: 500; cursor: pointer; }
     .check input { width: 22px; height: 22px; accent-color: var(--accent); }
     select {
-      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--field);
-      border: 1px solid var(--edge); border-radius: var(--r-m); padding: 0 12px; min-height: 44px; width: 100%;
+      font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--well);
+      border: none; border-radius: var(--r-field); padding: 0 38px 0 14px; min-height: 44px; width: 100%; text-overflow: ellipsis;
+      -webkit-appearance: none; appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808894' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9.5 4-4 4 4M8 14.5l4 4 4-4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 12px center; background-size: 18px;
     }
     .actions { display: flex; gap: 8px; justify-content: flex-end; }
     .btn {
-      min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: none; cursor: pointer;
-      font: inherit; font-size: 16px; font-weight: 600; background: var(--chip); color: var(--text);
+      min-height: 44px; padding: 0 18px; border-radius: 999px; border: none; cursor: pointer;
+      font: inherit; font-size: 16px; font-weight: 600; background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text);
     }
     .btn.primary { background: var(--accent); color: #fff; }
-    .btn.danger { color: var(--bad); background: none; margin-right: auto; padding: 0 8px; margin-left: -8px; }
+    .btn.danger { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); margin-right: auto; }
+    /* On a phone three don't fit beside each other: delete gets a line of its own under the other two. */
+    @media (max-width: 479px) {
+      .actions { flex-wrap: wrap; }
+      .btn { flex: 1 1 0; }
+      .btn.danger { order: 1; flex-basis: 100%; }
+    }
     .error { color: var(--bad); font-size: 14px; font-weight: 600; }
     .error:empty { display: none; }
     .note { text-align: center; color: var(--text-soft); font-size: 16px; font-weight: 500; line-height: 1.5; padding: 25vh 16px 0; }
     @media (hover: hover) and (pointer: fine) {
       .iconbtn:hover:not(:disabled), .btn:hover { filter: brightness(1.08); }
       .row-main:hover .row-name { text-decoration: underline; text-underline-offset: 3px; }
-      .pick:hover { border-color: var(--text-soft); }
+      .pick:hover { filter: brightness(1.04); }
     }
     /* A tablet on its side and a computer: the stops and the trips next to each other. */
     @media (min-width: 1001px) {
@@ -274,7 +288,7 @@
     const form = document.querySelector('form.edit');
     if (form) {
       form.addEventListener('submit', submit);
-      form.querySelector('input[type=text]')?.focus({ preventScroll: true });
+      form.querySelector('input[type=text]:not([readonly])')?.focus({ preventScroll: true });
       form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }
