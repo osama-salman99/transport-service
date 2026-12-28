@@ -3330,11 +3330,11 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       leafletPromise = new Promise((resolve, reject) => {
         const css = document.createElement('link');
         css.rel = 'stylesheet';
-        css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        css.href = '/leaflet-1.9.4/leaflet.css';
         document.head.appendChild(css);
         const js = document.createElement('script');
-        js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-        // Give the CDN a deadline: a hung fetch would otherwise leave the toggle spinning on
+        js.src = '/leaflet-1.9.4/leaflet.js';
+        // A deadline: a hung fetch would otherwise leave the toggle spinning on
         // "Kaart laden…" forever with no error to fall through to.
         const timer = setTimeout(() => reject(new Error('leaflet timeout')), LEAFLET_TIMEOUT_MS);
         // Both the script and its stylesheet must be in: a map built before the stylesheet arrives

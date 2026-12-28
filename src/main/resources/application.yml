@@ -79,4 +79,7 @@ osmosis:
     # stops and trips; the pages need any transport:*.
     service: transport
     app-name: Transport
+    page-policy:
+      # The map's street pictures, and the page's own worker that joins the lines into one shape.
+      extra: "img-src https://*.tile.openstreetmap.org; worker-src blob:"
     public-paths: /manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-dark.png
