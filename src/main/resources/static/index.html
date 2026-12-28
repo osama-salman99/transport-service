@@ -141,6 +141,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       /* Nothing has an outline: a card stands off the page by its fill, what floats by its shadow too. */
       --shadow:    0 1px 2px rgba(16,24,40,0.05), 0 8px 24px rgba(16,24,40,0.07);
       --lift:      inset 0 1px 0 #fff, 0 2px 6px rgba(16,24,40,0.10), 0 12px 32px rgba(16,24,40,0.18);
+      --shadow-bar: inset 0 1px 0 #fff, 0 1px 2px rgba(16,24,40,.14), 0 6px 14px rgba(16,24,40,.13), 0 16px 36px rgba(16,24,40,.13);
 
       /* One family of corners, sizes and timings for the whole app: 24 a card, 32 what floats, every button a
          capsule or a circle, 12 and 8 only the line badges (they copy the signs on the vehicles). Type: 12 a unit or a small badge,
@@ -185,6 +186,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         --text-mute: #a3aab5;
         --shadow:    none;
         --lift:      inset 0 1px 0 rgba(255,255,255,0.10), 0 2px 6px rgba(0,0,0,0.4), 0 14px 30px rgba(0,0,0,0.5);
+        --shadow-bar: inset 0 1px 0 rgba(255,255,255,.14), 0 1px 2px rgba(0,0,0,.4), 0 6px 14px rgba(0,0,0,.34), 0 16px 36px rgba(0,0,0,.3);
         --ring-shade: none;
         --map-wash:  none;
         --lake-fill: #142235;
@@ -550,6 +552,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
       padding: 16px 16px calc(var(--dock-low) + 92px);
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-low) - 82px), transparent calc(100% - var(--dock-low) - 46px));
+      mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-low) - 82px), transparent calc(100% - var(--dock-low) - 46px));
       opacity: 1;
       transform: none;
       transition: opacity var(--panel) var(--ease), transform var(--panel) var(--ease);
@@ -630,36 +634,33 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     }
     .dirnote[hidden] { display: none; }
 
-    /* ── The dock: back, direction and map at the foot of the screen, where the thumb is. A
-       floating glass bar, centred and no wider than it needs (as Care's), so it stays clear of
-       the version badge in the bottom-left corner. The list fades out 24px above it, so the bar
-       reads as lying over the page; over the live map there is no fade. ── */
-    :root { --dock-low: max(calc(env(safe-area-inset-bottom) - 6px), 12px); }
+    /* ── The dock: back, direction and map at the foot of the screen, where the thumb is. One
+       raised bar, standing where every app's does (Cart's is the model): in a browser just past the
+       version tag; on an iPhone's home screen, where the tag is a band round the screen's corner turning
+       about a point 62px in from both edges, 26px in and 26px up with lower corners of 36px, so they
+       turn about that same point and the gap to the tag is even all along the curve. The list fades
+       out 24px above it, so the bar reads as lying over the page; over the live map there is no fade. ── */
+    :root { --dock-low: max(12px, calc(env(safe-area-inset-bottom) - 13px)); --dock-in: 40px; --dock-round: 999px; }
+    @media (display-mode:standalone) and (orientation:portrait) and (max-width: 719px) { :root { --dock-low: 26px; --dock-in: 26px; --dock-round: 22px 22px 36px 36px; } }
     .dockwrap {
       position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
       display: flex; justify-content: center;
-      padding: 24px 0 var(--dock-low);
+      padding: 0 var(--dock-in) var(--dock-low);
       pointer-events: none;
     }
-    .dockwrap::before {
-      content: ''; position: absolute; inset: 0; z-index: -1;
-      background: linear-gradient(to bottom, transparent, var(--bg) 24px);
-      transition: opacity var(--panel) var(--ease);
-    }
-    #board-body.show-map .dockwrap::before { opacity: 0; }
+    /* A tap on the bar is the bar's: the version tag's tap area, the whole corner, stops short of it (osmosis-badge.js). */
+    @media (display-mode: standalone) and (orientation: portrait) and (max-width: 719px) { html:has(#s-board.on) #osmosis-ver { --tag-area: var(--tag-ring); } }
     /* Taps reach the dock only while the board shows (a hidden screen is see-through, not gone). */
     .screen.on .dock { pointer-events: auto; }
     .dock {
       display: flex; align-items: center; gap: 4px;
-      width: min(310px, 100% - 104px);
-      padding: 4px;
-      border-radius: 999px;
-      background: color-mix(in srgb, var(--raised) 94%, transparent);
-      box-shadow: var(--lift);
-      -webkit-backdrop-filter: blur(22px) saturate(170%);
-      backdrop-filter: blur(22px) saturate(170%);
+      width: 100%; max-width: 420px;
+      padding: 7px;
+      border-radius: var(--dock-round);
+      background: var(--raised);
+      box-shadow: var(--shadow-bar);
     }
-    .dock .dirpill, .dock .dirnote { flex: 1; min-width: 0; width: auto; margin: 0; }
+    .dock .dirpill, .dock .dirnote { flex: 1; min-width: 0; width: auto; margin: 0; height: 44px; }
     .dock .dirpill .seg { padding: 11px 6px; }
     .dock .dirnote { padding: 11px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: center; }
     .dock .dirnote[hidden] { display: none; }
@@ -1044,7 +1045,6 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       #board-body.show-map #board-scroll { opacity: 1; pointer-events: auto; transform: none; }
       #toggle-map { display: none; }
       .dockwrap { right: auto; width: var(--side-w); }
-      #board-body.show-map .dockwrap::before { opacity: 1; }
     }
     /* From 1120 px the app fills the window's width, map and cards stretching, inside a 16 px edge. */
     @media (min-width: 1120px) {
@@ -1100,7 +1100,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       #livemap { grid-column: 1; margin: 0 0 calc(max(12px, env(safe-area-inset-bottom)) + 20px); }
       #board-scroll { grid-column: 2; padding-left: 0; padding-right: 0; }
       #ptr, #board-body::before, .dockwrap { left: auto; right: 0; width: var(--side-w); }
-      .dock { width: 100%; }
+      .dockwrap { padding-left: 0; padding-right: 0; }
+      .dock { max-width: none; }
       /* The line buttons stand over the departures they filter. */
       .linechips { flex: none; max-width: calc(var(--side-w) - 84px); }
       #s-board .bar { justify-content: flex-end; }
