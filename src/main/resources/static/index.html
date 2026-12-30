@@ -209,6 +209,20 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       -webkit-tap-highlight-color: transparent;
     }
 
+    /* Nothing flashes as it moves. For as long as a part moves by transform, opacity or scale, the browser cuts the page into
+       new drawings, that part and whatever lies over it, and on a tablet a new drawing can be missing for a frame or two.
+       So a large part (a screen, the list, the live map) has a drawing of its own for as long as it is there (will-change),
+       and everything small moves by one of these numbers, which only paint. An iPhone never flashed: it keeps its drawings
+       as they were. PageLayersTest keeps the page to this. */
+    @property --show { syntax: '<number>'; inherits: false; initial-value: 1; }
+    @property --shrink { syntax: '<number>'; inherits: false; initial-value: 1; }
+    @property --slide-x { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+    @supports not (-webkit-touch-callout: none) {
+      .screen { will-change: opacity; }
+      #board-scroll, #livemap, .map-el { will-change: opacity, transform; }
+      #list, #status { will-change: opacity; }   /* so they stay as they are when the box around them starts or stops to scroll */
+    }
+
     /* The three screens stack and switch on a single .on class toggle. To stay clear of the
        iOS bug where a transition on a position:fixed element animates once then freezes, the
        only fixed element (#viewport) never animates; .screen is absolute inside it and just
@@ -314,12 +328,13 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       background: var(--chip);
       color: var(--text);
       cursor: pointer;
-      transition: transform var(--press) var(--ease);
+      scale: var(--shrink);
+      transition: --shrink var(--press) var(--ease);
     }
     /* On the page itself a round button has a card's fill; inside the dock it is a quiet one. */
     .bar .iconbtn { background: var(--surface); }
 
-    .iconbtn:active { transform: scale(0.95); }
+    .iconbtn:active { --shrink: 0.95; }
     .iconbtn svg { width: 20px; height: 20px; }
 
     /* The way into the settings, for whoever may change the stops and trips. */
@@ -352,10 +367,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     }
     .pulse.bad { background: var(--bus-red); animation: none; }
 
-    @keyframes breathe {
-      0%,100% { opacity: 1; transform: scale(1); }
-      50%     { opacity: 0.4; transform: scale(0.8); }
-    }
+    /* It only fades: a lamp that also moved would lift whatever is drawn after it out of the page. */
+    @keyframes breathe { 50% { opacity: 0.4; } }
 
     /* ── 1. Route map ── */
     /* The lines as they really run, on a blank background. The edges fade out so the lines
@@ -440,10 +453,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .nx-stop { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     /* Only what really changed fades in: a different departure, or a card that went from one state to another.
        The same departure counting down just changes its number. */
-    .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { animation: nxfresh var(--state) var(--ease); }
+    .nx-dep.fresh, .nx-when.fresh, .nx-deps.fresh, .nx-from.fresh { opacity: var(--show); animation: nxfresh var(--state) var(--ease); }
     /* Two digits' room, so "9" and "10" take the same width and nothing beside them moves. */
     .nx-n { display: inline-block; min-width: 2ch; text-align: right; }
-    @keyframes nxfresh { from { opacity: 0.2; } }
+    @keyframes nxfresh { from { --show: 0.2; } }
     .nx-dep b {
       min-width: 37px; height: 28px; padding: 0 6px;
       display: inline-flex; align-items: center; justify-content: center;
@@ -456,19 +469,19 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .nx:has(.nx-deps > .nx-none) .nx-from { display: none; }
     .nx-none { font-size: 14px; color: var(--text-mute); }
     .nx-none.bad { color: var(--away); }
-    .nx .nx-deps { transition: opacity var(--state) var(--ease); }
-    .nx.old .nx-deps { opacity: 0.45; }
+    .nx .nx-deps { opacity: var(--show); transition: --show var(--state) var(--ease); }
+    .nx.old .nx-deps { --show: 0.45; }
     /* On its own layer: painted behind the moving map, it was redrawn every frame (3 ms a frame). */
     #homemap::before { content: ''; position: absolute; inset: 0; background-image: var(--map-wash); will-change: transform; }
     #homemap svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-    .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity var(--state) var(--ease); }
+    .rline { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: var(--show); transition: --show var(--state) var(--ease); }
     .rline.TRAM { stroke: var(--bus-blue); }
     .rline.BUS  { stroke: var(--bus-red); }
     .rline.rbase { stroke-linecap: butt; pointer-events: none; }
-    .rtwist { fill: var(--bus-red); pointer-events: none; transition: opacity var(--state) var(--ease); }
+    .rtwist { fill: var(--bus-red); pointer-events: none; opacity: var(--show); transition: --show var(--state) var(--ease); }
     /* Shading that makes the twisted stretch look like a round cable. */
-    .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity var(--state) var(--ease); }
+    .rgoo { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: var(--show); transition: --show var(--state) var(--ease); }
     .rgoo.TRAM { stroke: var(--bus-blue); }
     .rgoo.BUS  { stroke: var(--bus-red); }
     .rgoo-layer { pointer-events: none; }
@@ -482,7 +495,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     /* A stop's name opens it like its dot does (the plain .rlabel rule below lets taps through). */
     .rlabel[data-stop] { cursor: pointer; pointer-events: auto; }
     .rhit { fill: none; stroke: transparent; stroke-width: 26px; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
-    .rbadge { cursor: pointer; transition: opacity var(--state) var(--ease); }
+    .rbadge { cursor: pointer; opacity: var(--show); transition: --show var(--state) var(--ease); }
     .rbadge rect { stroke: var(--bg); stroke-width: 2.5px; }
     .rbadge text {
       fill: #fff; font-size: 13px; font-weight: 700;
@@ -491,16 +504,16 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .rbadge:focus { outline: none; }
     .rbadge:focus-visible rect { stroke: var(--text); stroke-width: 2px; }
     /* While a line is pressed the others step back, so you can see which one you hit. */
-    #homemap .dim { opacity: 0.18; }
-    #homemap .rbaked { transition: opacity var(--state) var(--ease); }
-    #homemap .pressing .rbaked { opacity: 0; }
+    #homemap .dim { opacity: var(--show); --show: 0.18; }
+    #homemap .rbaked { opacity: var(--show); transition: --show var(--state) var(--ease); }
+    #homemap .pressing .rbaked { --show: 0; }
     /* A blurred layer is only shown as its picture: live, the blur is redone every frame. */
     #homemap svg > g[filter]:not(.rlive) { display: none; }
-    #homemap .rfadein image { animation: rfadein var(--panel) var(--ease); }
-    @keyframes rfadein { from { opacity: 0; } }
+    #homemap .rfadein image { opacity: var(--show); animation: rfadein var(--panel) var(--ease); }
+    @keyframes rfadein { from { --show: 0; } }
 
     /* The glow flowing along each line toward where a tap would take you. */
-    .rpulses { pointer-events: none; transition: opacity var(--state) var(--ease); }
+    .rpulses { pointer-events: none; opacity: var(--show); transition: --show var(--state) var(--ease); }
     .pulse-TRAM stop { stop-color: var(--bus-blue); }
     .pulse-BUS stop  { stop-color: var(--bus-red); }
     .pulse-glint stop { stop-color: #fff; }
@@ -508,7 +521,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
        glow cross, the one on top shows instead of the two mixing into purple. */
     .rflow { opacity: 0.5; }
     .rlit-glints { opacity: 0.62; }
-    #homemap .rpulses.dim { opacity: 0; }
+    #homemap .rpulses.dim { --show: 0; }
 
     /* Light falling on the lines: the moving pulse's glint and a stop's pulse. */
     .rring-lit { fill: none; stroke: #fff; stroke-opacity: 0.3; pointer-events: none; }
@@ -563,9 +576,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     #board-body::before {
       content: ''; position: absolute; top: -7px; left: 0; right: 0; height: 16px; z-index: 2;
       background: linear-gradient(to bottom, var(--bg), transparent); pointer-events: none;
-      transition: opacity var(--panel) var(--ease);
+      opacity: var(--show);
+      transition: --show var(--panel) var(--ease);
     }
-    #board-body.show-map::before { opacity: 0; }
+    #board-body.show-map::before { --show: 0; }
 
     /* The direction is a two-option switch: both directions are always in view, and the
        white thumb slides to the one shown. Tapping anywhere on it flips. */
@@ -607,9 +621,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       border-radius: 999px;
       background: var(--surface);
       box-shadow: 0 1px 4px rgba(16,24,40,0.16);
-      transition: transform var(--panel) var(--ease);
+      translate: var(--slide-x);
+      transition: --slide-x var(--panel) var(--ease);
     }
-    .dirpill.right .thumb { transform: translateX(100%); }
+    .dirpill.right .thumb { --slide-x: 100%; }
     @media (prefers-color-scheme: dark) {
       .dock .dirpill { background: rgba(0, 0, 0, 0.28); }
       .dirpill .thumb { background: #555c68; box-shadow: none; }
@@ -698,12 +713,12 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     .linechip.all.on { color: var(--bg); }
     .linechip:active:not(.on) { color: var(--text); background: color-mix(in srgb, var(--text) 12%, var(--surface)); transition-duration: 0s; }
 
-    .list { display: flex; flex-direction: column; transition: opacity var(--state) var(--ease); }
+    .list { display: flex; flex-direction: column; opacity: var(--show); transition: --show var(--state) var(--ease); }
     /* The departures share one card; a lone message stands on the page itself. */
     .list:has(> .dep) { border-radius: var(--r-l); overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
     /* A direction flip whose board isn't here yet: the old one stays, dimmed, until the new one
        slides in over it (the view transition in the script). */
-    .list.reloading { opacity: 0.45; }
+    .list.reloading { --show: 0.45; }
 
     .dep {
       position: relative;
@@ -899,9 +914,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       background: var(--text); color: var(--bg);
       font: inherit; font-weight: 600; cursor: pointer;
       -webkit-tap-highlight-color: transparent;
-      transition: opacity var(--press) var(--ease);
+      opacity: var(--show);
+      transition: --show var(--press) var(--ease);
     }
-    .signedout button:active { opacity: 0.75; }
+    .signedout button:active { --show: 0.75; }
 
     .status {
       margin-top: 0.8rem;
@@ -914,7 +930,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     .status.warn { color: var(--away); }
     .status .live-n { display: inline-flex; align-items: center; gap: 0.35em; margin-left: 0.9em; }
-    .list.stale { opacity: 0.45; }
+    .list.stale { --show: 0.45; }
 
     .spinner {
       display: inline-block;
@@ -941,6 +957,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       top: 0; left: 0; right: 0;
       display: flex; align-items: center; justify-content: center;
       height: 46px;
+      overflow: clip;   /* a turning ring has no known edge, so what is drawn after it would be lifted out of the page */
       opacity: 0;
       pointer-events: none;
       z-index: 0;
@@ -962,7 +979,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
        instant hidden/display swap, which only ever "moved" via the map's one-time fitBounds). */
     #board-body.show-map #board-scroll { opacity: 0; pointer-events: none; transform: translateY(8px); }
     #board-body.show-map #livemap { opacity: 1; pointer-events: auto; transform: none; }
-    #map-el { width: 100%; height: 100%; background: var(--surface); }
+    .map-el { width: 100%; height: 100%; background: var(--surface); }
+    #livemap .map-el.leaving { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 
     .maploading {
       display: flex; align-items: center; justify-content: center;
@@ -989,9 +1007,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     }
 
     /* Leaflet's zoom buttons are 30px: finger-sized here (by id, as its stylesheet loads after this one). */
-    #map-el .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 20px; border: none; border-radius: 0; }
-    #map-el .leaflet-bar { border: none; border-radius: 999px; overflow: hidden; box-shadow: var(--lift); }
-    #map-el .leaflet-popup-content-wrapper { border-radius: var(--r-l); box-shadow: var(--lift); }
+    #livemap .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 20px; border: none; border-radius: 0; }
+    #livemap .leaflet-bar { border: none; border-radius: 999px; overflow: hidden; box-shadow: var(--lift); }
+    #livemap .leaflet-popup-content-wrapper { border-radius: var(--r-l); box-shadow: var(--lift); }
 
     .leaflet-popup-content {
       font-family: 'Inter', sans-serif;
@@ -1034,7 +1052,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
       #board-body { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
       #ptr, #board-body::before { right: auto; width: var(--side-w); }
-      #board-body.show-map::before { opacity: 1; }
+      #board-body.show-map::before { --show: 1; }
       #board-scroll { position: relative; inset: auto; margin-top: -7px; grid-column: 1; grid-row: 1; }
       #livemap {
         position: relative; inset: auto; grid-column: 2; grid-row: 1;
@@ -1126,10 +1144,10 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
        the version tag keeps a layer of its own that never moves. While one runs, the screens'
        own CSS slide (kept for phones without view transitions) is off. Reduced motion: the
        script sets the slide to 0, so it only fades. */
-    html.tx .screen, html.tx .screen-inner, html.tx .list { transition: none !important; }
+    html.tx .screen, html.tx .screen-inner, html.tx .list, html.turn .screen, html.turn .screen-inner { transition: none !important; }
     /* Flipping direction with the live map up: the map and list swap at once under the held picture,
        and the dock keeps a layer of its own above the sliding maps, never moving. */
-    html.mapflip #livemap, html.mapflip #board-scroll { transition: none !important; }
+    html.mapflip #livemap, html.mapflip #board-scroll, html.mapturn #livemap, html.mapturn #board-scroll { transition: none !important; }
     html.mapflip .dock { view-transition-name: tx-dock; }
     ::view-transition-group(tx-dock), ::view-transition-new(tx-dock) { animation: none; }
     ::view-transition-old(tx-dock) { display: none; }
@@ -1190,7 +1208,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       <p class="status" id="status"></p>
     </div>
 
-    <div id="livemap" inert><div id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
+    <div id="livemap" inert><div class="map-el" id="map-el"><div class="maploading" id="maploading">Kaart laden…</div></div></div>
 
     <!-- The board's controls, at the foot of the screen within reach of the thumb. -->
     <div class="dockwrap">
@@ -1353,12 +1371,99 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // (280 ms). Only the transition's pictures move; the live page never does. `parts` are the
     // [element, name] pairs that slide; the rest of the page changes in place. With `ready`, the
     // old picture is held (the new one hidden) until it returns true, 700 ms at most.
-    // Without view transitions the change just happens (the screens keep their CSS fade there).
+    // That is how an iPhone does it. Elsewhere a view transition blanks the page for a frame as it starts, so there the
+    // change is made at once and the new part slides in from its side, painted by the numbers in the style sheet; the two
+    // screens, which have a drawing each, do the same slide as in the pictures (turnScreens).
     const txRules = document.createElement('style');
     document.head.append(txRules);
     let txRun = null, txParts = [];
+    const SMOOTH = CSS.supports('-webkit-touch-callout', 'none');
+    const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function slideIn(el, dir) {
+      if (el._slide) el._slide.cancel();
+      el.style.translate = 'var(--slide-x)';
+      el.style.opacity = 'var(--show)';
+      const a = el._slide = el.animate([{ '--slide-x': (still() ? 0 : dir * 16) + 'px', '--show': 0.4 }, { '--slide-x': '0px' }],
+        { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      a.onfinish = a.oncancel = () => { if (el._slide === a) { el._slide = null; el.style.translate = el.style.opacity = ''; } };
+    }
+
+    // From one screen to the other: the old one stays until the new one has something to show (700 ms at most), then slides
+    // out as the new one slides in. `after` runs once the old one is out of sight.
+    let turn = null;
+    function endTurn() {
+      const t = turn;
+      turn = null;
+      if (!t) return;
+      for (const a of t.moves) a.cancel();
+      document.documentElement.classList.remove('turn');
+      t.after?.();
+    }
+    function turnScreens(dir, toggle, ready, after) {
+      endTurn();
+      const me = turn = { moves: [], after }, t0 = performance.now();
+      const go = () => {
+        if (turn !== me) return;
+        if (ready && !ready() && performance.now() - t0 < 700) { setTimeout(go, 16); return; }
+        if (!me.drawn) { me.drawn = true; requestAnimationFrame(() => requestAnimationFrame(go)); return; }   // what it shows is drawn first
+        const old = document.querySelector('.screen.on');
+        document.documentElement.classList.add('turn');
+        toggle();
+        const now = document.querySelector('.screen.on');
+        if (!old || old === now) { endTurn(); return; }
+        const dx = still() ? 0 : dir * 24, at = (x) => `translate3d(${x}px, 0, 0)`;
+        const move = (el, frames, opts) => me.moves.push(el.animate(frames, { fill: 'forwards', ...opts }));
+        const out = { duration: 180, easing: 'cubic-bezier(.4,0,1,1)' }, come = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
+        move(old, { opacity: [1, 0] }, out);
+        move(old.querySelector('.screen-inner'), { transform: [at(0), at(-dx)] }, out);
+        move(now, { opacity: [0, 1] }, come);
+        move(now.querySelector('.screen-inner'), { transform: [at(dx), at(0)] }, come);
+        me.moves[2].onfinish = () => { if (turn === me) endTurn(); };
+      };
+      go();
+    }
+
+    // The live map of one direction to that of the other: the old map stays on top until the new one has its streets.
+    let mapTurn = null;
+    function endMapTurn() {
+      const t = mapTurn;
+      mapTurn = null;
+      if (!t) return;
+      for (const a of t.moves) a.cancel();
+      t.map.remove();
+      t.el.remove();
+      document.documentElement.classList.remove('mapturn');
+    }
+    function turnMaps(dir, update) {
+      endMapTurn();
+      const el = $('map-el'), next = el.cloneNode(false), me = mapTurn = { moves: [], map, el }, t0 = performance.now();
+      next.className = 'map-el';
+      next.removeAttribute('style');
+      next.removeAttribute('tabindex');
+      map = null;   // the board makes itself a new one, in `next`
+      el.removeAttribute('id');
+      el.classList.add('leaving');
+      el.after(next);
+      document.documentElement.classList.add('mapturn');
+      state.mapShown = false;
+      update();
+      $('board-body').classList.add('show-map');   // under the old map
+      const go = () => {
+        if (mapTurn !== me) return;
+        if (!state.mapShown && performance.now() - t0 < 700) { setTimeout(go, 16); return; }
+        const dx = still() ? 0 : dir * 24, at = (x) => `translate3d(${x}px, 0, 0)`;
+        me.moves.push(el.animate({ opacity: [1, 0], transform: [at(0), at(-dx)] }, { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }),
+          next.animate({ opacity: [0, 1], transform: [at(dx), at(0)] }, { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+        me.moves[1].onfinish = () => { if (mapTurn === me) endMapTurn(); };
+      };
+      go();
+    }
+
     function swapViews(dir, parts, update, ready) {
-      if (!document.startViewTransition || document.hidden) { update(); return; }
+      if (document.hidden) { update(); return; }
+      if (!SMOOTH && !ready) { update(); for (const [el] of parts) slideIn(el, dir); return; }
+      if (!document.startViewTransition) { update(); return; }
       if (txRun) {   // a switch still running ends now, and its pictures are let go
         txRun.skipTransition();
         for (const [el] of txParts) el.style.viewTransitionName = '';
@@ -1399,7 +1504,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       vt.finished.finally(done);
     }
 
-    function show(screen) {
+    function show(screen, after) {
       // One class toggle per screen. A change of screen runs as the fleet's switch (above):
       // into a board slides in from the right, back to the map from the left. Same-screen calls
       // (e.g. flipping direction on the board) change nothing here.
@@ -1412,9 +1517,11 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
           $(id).classList.toggle('on', key === screen);
         }
       };
-      if (from === screen) toggle();
-      else swapViews(screen === 'board' ? 1 : -1, [[$('viewport'), 'tx-page']], toggle,
-        screen === 'board' && !state.loaded ? () => state.loaded || state.screen !== 'board' : null);
+      const ready = screen === 'board' && !state.loaded ? () => state.loaded || state.screen !== 'board' : null;
+      const dir = screen === 'board' ? 1 : -1;
+      if (from === screen || document.hidden) { endTurn(); toggle(); after?.(); }
+      else if (!SMOOTH) turnScreens(dir, toggle, ready, after);
+      else { after?.(); swapViews(dir, [[$('viewport'), 'tx-page']], toggle, ready); }
       if (screen !== 'board') setVehiclePolling(false);
       if (state.trips.length) setNextUp(screen === 'home');
       keepAwake(screen === 'board');
@@ -1444,6 +1551,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // return`, and it bakes the stop highlights and the fitBounds viewport from the trip at
     // first open — so a map kept across a trip change would reopen framed on the OLD stops.
     function resetMap() {
+      if (map) endMapTurn();
       if (state.mapOpen) {
         state.mapOpen = false;
         $('board-body').classList.remove('show-map');
@@ -1464,8 +1572,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     function goHome() {
       state.trip = null;
       state.line = null;
-      resetMap();
-      show('home');
+      show('home', resetMap);   // the live map goes once it is out of sight
       if (mapDirty) redrawMap();   // something that changed while the map was hidden shows up now
     }
 
@@ -2879,6 +2986,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     function openTrip(id, animate, from = null) {
       const trip = tripById(id);
       if (!trip) return;
+      if (turn && state.screen === 'home') endTurn();   // on the way back home: the old map goes now
       // A different trip (or stop) has different stops: the map must be rebuilt for it.
       if (state.trip && (state.trip.id !== id || state.from !== from)) resetMap();
       state.trip = trip;
@@ -2980,6 +3088,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       // list does, so the map is never seen without them.
       if (state.mapOpen && !wide.matches) {
         paintSwitch(dir > 0);
+        if (!SMOOTH && map) { turnMaps(dir, () => { openTrip(pair, true); $('toggle-map').click(); }); return; }
         const root = document.documentElement;
         root.classList.add('mapflip');
         swapViews(dir, [[$('livemap'), 'tx-map']], () => {
@@ -3582,7 +3691,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
           + '<path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h7"/>'
         : '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>';
       if (!state.mapOpen) { state.focusTrip = null; clearRoute(); return; }  // list keeps polling
-      const reveal = () => { if (state.mapOpen) $('board-body').classList.add('show-map'); };
+      const reveal = () => { if (state.mapOpen) $('board-body').classList.add('show-map'); state.mapShown = true; };
       try {
         await loadLeaflet();
         initMap();
