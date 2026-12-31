@@ -67,6 +67,9 @@ transport:
     position-interval-ms: 15000
     board-interval-ms: 60000
     retention-days: 60
+  # The street map's pictures, fetched from OpenStreetMap by the server and kept here (100 MB at most).
+  tiles:
+    dir: data/tiles
   # Departures at a stop are cached briefly so a 15s client poll doesn't hammer drgl.
   panel-cache-ms: 12000
   max-results: 12
@@ -80,6 +83,6 @@ osmosis:
     service: transport
     app-name: Transport
     page-policy:
-      # The map's street pictures, and the page's own worker that joins the lines into one shape.
-      extra: "img-src https://*.tile.openstreetmap.org; worker-src blob:"
+      # The page's own worker that joins the lines into one shape.
+      extra: "worker-src blob:"
     public-paths: /manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-dark.png

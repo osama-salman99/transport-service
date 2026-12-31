@@ -20,7 +20,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import work.osmosis.transport.WithSignInService;
 
-/** The page may run its own scripts, show the map's street pictures, and nothing else. */
+/** The page may run its own scripts, show pictures from this site, and nothing else. */
 @SpringBootTest(properties = {
         "management.server.port=0"
 })
@@ -49,7 +49,11 @@ class PageScriptsTest extends WithSignInService {
             scripts++;
         }
         assertThat(scripts).isPositive();
-        assertThat(rule).contains("https://*.tile.openstreetmap.org;").contains("; worker-src 'self' blob:;");
+        assertThat(rule).contains("; worker-src 'self' blob:;");
+        // The street pictures come from here too: no other site learns who looks at the map, when and where.
+        assertThat(rule).doesNotContain("openstreetmap");
+        assertThat(page.getContentAsString(StandardCharsets.UTF_8)).doesNotContain("tile.openstreetmap.org")
+                .contains("'/api/tiles/{z}/{x}/{y}'").contains("https://www.openstreetmap.org/copyright");
         // The map's library comes from here, and is kept for a year.
         assertThat(page.getContentAsString(StandardCharsets.UTF_8)).doesNotContain("unpkg.com").contains("'/leaflet-1.9.4/leaflet.js'");
         for (String file : new String[] {"leaflet.js", "leaflet.css", "images/layers.png"}) {

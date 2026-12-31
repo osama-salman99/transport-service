@@ -32,6 +32,7 @@ class EveryEndpointDeclaresAPrivilegeTest extends WithSignInService {
             Map.entry("GET /api/board", "transport:view"),
             Map.entry("GET /api/vehicles", "transport:view"),
             Map.entry("GET /api/journey/shape", "transport:view"),
+            Map.entry("GET /api/tiles/{z:\\d{1,2}}/{x:\\d{1,6}}/{y:\\d{1,6}}", "transport:view"),
             Map.entry("GET /api/recording/stats", "transport:view"),
             Map.entry("GET /api/csrf", "transport:edit"),
             Map.entry("PUT /api/settings/map-drawing", "transport:edit"),

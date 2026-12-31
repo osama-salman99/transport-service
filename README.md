@@ -37,7 +37,9 @@ The pages are in Dutch.
   sign names the end of the line, not every stop on the way). Answers are cached briefly (12 seconds per stop), and
   a background job keeps the caches warm.
 - **Vehicle positions:** from the public GTFS-Realtime feed of OVapi (a protobuf file of every vehicle's position).
-- **Street map:** Leaflet with OpenStreetMap tiles, loaded in the browser only when the live map is opened.
+- **Street map:** Leaflet with OpenStreetMap tiles, loaded only when the live map is opened. The browser gets the
+  tiles from this app (`/api/tiles/{z}/{x}/{y}`), which fetches them from OpenStreetMap and keeps them on disk (at
+  least 7 days, 100 MB at most), so OpenStreetMap never sees who looks at which area.
 - **Storage:** PostgreSQL holds the stops, trips, the lines seen serving them, and the optional map drawing. The
   tables are created at start-up when missing (`src/main/resources/schema.sql`). A new database starts empty: add
   your stops and trips on the settings page.
@@ -87,6 +89,7 @@ Set these as environment variables (or as the matching Spring properties).
 | `TRANSPORT_RECORDING_ENABLED` | Turns the data recorder on. | `false` |
 | `TRANSPORT_RECORDING_DIR` | Where the recorder writes its daily files (gzipped after the day ends). | `data` |
 | `TRANSPORT_RECORDING_RETENTION_DAYS` | How many days of recordings to keep. | `60` |
+| `TRANSPORT_TILES_DIR` | Where the street map's tiles are kept. | `data/tiles` |
 | `TRANSPORT_DRGL_BASE_URL` | The address of the departure site. | `https://drgl.nl` |
 | `TRANSPORT_PANEL_CACHE_MS` | How long one stop's departures are reused before asking again. | `12000` |
 | `TRANSPORT_MAX_RESULTS` | The most departures a board shows. | `12` |
